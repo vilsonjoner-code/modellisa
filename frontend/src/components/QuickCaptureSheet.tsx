@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, ImagePlus, Loader2, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Camera, ImagePlus, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_LABELS } from '../data/mockCatalog';
 import type { GarmentCategory, Season } from '../types';
@@ -19,22 +19,141 @@ export function QuickCaptureSheet() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Live camera state (works on laptop webcams & mobile cameras via HTTPS)
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraOpen(false);
+    setCameraStarting(false);
+  }, []);
+
+  const startCamera = useCallback(
+    async (preferredFacing: 'environment' | 'user' = facingMode) => {
+      setError(null);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setError(
+          'Câmera ao vivo não suportada neste navegador. Use a opção Galeria para selecionar uma foto.'
+        );
+        return;
+      }
+
+      stopCamera();
+      setCameraStarting(true);
+      setIsCameraOpen(true);
+
+      try {
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: preferredFacing },
+              width: { ideal: 1280 },
+              height: { ideal: 1280 },
+            },
+            audio: false,
+          });
+        } catch {
+          // Fallback to default available webcam when facingMode constraint is rejected
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+      } catch (err) {
+        stopCamera();
+        const msg =
+          err instanceof DOMException && err.name === 'NotAllowedError'
+            ? 'Permissão da câmera negada. Autorize o acesso à câmera no navegador ou use a Galeria.'
+            : 'Não foi possível acessar a câmera deste dispositivo. Verifique se outra aba está usando a webcam ou use a Galeria.';
+        setError(msg);
+      } finally {
+        setCameraStarting(false);
+      }
+    },
+    [facingMode, stopCamera]
+  );
+
+  useEffect(() => {
+    if (!isQuickCaptureOpen) {
+      stopCamera();
+    }
+    return () => {
+      stopCamera();
+    };
+  }, [isQuickCaptureOpen, stopCamera]);
+
   if (!isQuickCaptureOpen) return null;
+
+  const handleFlipCamera = () => {
+    const next = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(next);
+    void startCamera(next);
+  };
+
+  const handleCapturePhoto = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const captured = new File([blob], `modellisa-camera-${Date.now()}.jpg`, {
+          type: 'image/jpeg',
+        });
+        setSelectedFile(captured);
+        setPreviewUrl(URL.createObjectURL(captured));
+        stopCamera();
+      },
+      'image/jpeg',
+      0.92
+    );
+  };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    stopCamera();
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     setError(null);
   };
 
   const resetForm = () => {
+    stopCamera();
     setSelectedFile(null);
     setPreviewUrl(null);
     setName('');
     setBrand('');
     setError(null);
+  };
+
+  const handleClose = () => {
+    stopCamera();
+    setQuickCaptureOpen(false);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -91,7 +210,7 @@ export function QuickCaptureSheet() {
           <button
             type="button"
             disabled={submitting}
-            onClick={() => setQuickCaptureOpen(false)}
+            onClick={handleClose}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-linen text-espresso/70 hover:text-espresso disabled:opacity-40"
           >
             <X className="h-4 w-4" />
@@ -115,7 +234,55 @@ export function QuickCaptureSheet() {
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="rounded-2xl border border-dashed border-espresso/20 bg-linen/60 p-4">
-              {previewUrl ? (
+              {isCameraOpen ? (
+                <div className="space-y-3">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-espresso">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="h-full w-full object-cover"
+                    />
+                    {cameraStarting && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-espresso/70 text-xs text-ivory">
+                        <Loader2 className="h-6 w-6 animate-spin text-champagne" />
+                        <span>Abrindo câmera...</span>
+                      </div>
+                    )}
+                    <div className="pointer-events-none absolute inset-4 rounded-xl border border-dashed border-ivory/50" />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={stopCamera}
+                      className="rounded-full border border-espresso/20 bg-white px-3.5 py-2 text-xs font-medium text-espresso/75 hover:border-espresso"
+                    >
+                      Cancelar
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={cameraStarting}
+                      onClick={handleCapturePhoto}
+                      className="inline-flex items-center gap-2 rounded-full bg-terracotta px-5 py-2.5 text-xs font-semibold text-ivory shadow-sm transition hover:bg-terracotta/90 disabled:opacity-50"
+                    >
+                      <Camera className="h-4 w-4" />
+                      <span>Capturar foto</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleFlipCamera}
+                      title="Alternar câmera"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-espresso/20 bg-white text-espresso hover:border-espresso"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : previewUrl ? (
                 <div className="flex items-center gap-4">
                   <img
                     src={previewUrl}
@@ -130,32 +297,38 @@ export function QuickCaptureSheet() {
                       Nome, categoria, cor, neutralidade, temperatura e metais serão preenchidos
                       automaticamente pelo Gemini.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedFile(null);
-                        setPreviewUrl(null);
-                      }}
-                      className="mt-2 text-[11px] font-medium text-terracotta underline underline-offset-2"
-                    >
-                      Trocar foto
-                    </button>
+                    <div className="mt-2 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void startCamera()}
+                        className="text-[11px] font-medium text-terracotta underline underline-offset-2"
+                      >
+                        Tirar outra
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFile(null);
+                          setPreviewUrl(null);
+                        }}
+                        className="text-[11px] font-medium text-espresso/60 underline underline-offset-2"
+                      >
+                        Remover
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5">
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-espresso/15 bg-white px-3 py-4 text-center transition hover:border-terracotta">
+                  <button
+                    type="button"
+                    onClick={() => void startCamera()}
+                    className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-espresso/15 bg-white px-3 py-4 text-center transition hover:border-terracotta"
+                  >
                     <Camera className="h-5 w-5 text-terracotta" />
                     <span className="text-xs font-semibold text-espresso">Tirar foto</span>
-                    <span className="text-[10px] text-espresso/50">Câmera do celular</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
+                    <span className="text-[10px] text-espresso/50">Webcam ou celular</span>
+                  </button>
 
                   <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-espresso/15 bg-white px-3 py-4 text-center transition hover:border-terracotta">
                     <ImagePlus className="h-5 w-5 text-terracotta" />
@@ -266,7 +439,7 @@ export function QuickCaptureSheet() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isCameraOpen}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso py-3 text-sm font-medium text-ivory transition hover:bg-espresso/90 disabled:opacity-60"
             >
               <Sparkles className="h-4 w-4 text-champagne" />
