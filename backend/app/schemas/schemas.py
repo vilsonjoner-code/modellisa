@@ -8,6 +8,7 @@ GarmentCategory = Literal[
 ]
 Season = Literal["spring", "summer", "autumn", "winter", "all"]
 PlanType = Literal["free", "atelier", "maison"]
+SegmentType = Literal["feminino", "masculino", "sem_genero"]
 
 
 class RegisterRequest(BaseModel):
@@ -22,9 +23,20 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+class ProfileUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    segment: SegmentType | None = None
+    style_archetypes: list[str] | None = None
+    onboarding_completed: bool | None = None
+
+
+class MeasurementsUpdateRequest(BaseModel):
+    height_cm: float | None = Field(default=None, ge=100, le=240)
+    weight_kg: float | None = Field(default=None, ge=30, le=250)
+    bust_cm: float | None = Field(default=None, ge=50, le=180)
+    waist_cm: float | None = Field(default=None, ge=40, le=180)
+    hips_cm: float | None = Field(default=None, ge=50, le=190)
 
 
 class UserResponse(BaseModel):
@@ -34,13 +46,27 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     city: str
-    style_archetypes: list[str]
-    plan: str
-    tryon_credits: int
+    segment: str = "feminino"
+    style_archetypes: list[str] = Field(default_factory=list)
+    onboarding_completed: bool = False
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    bust_cm: float | None = None
+    waist_cm: float | None = None
+    hips_cm: float | None = None
+    plan: str = "free"
+    plan_tier: str = "free"
+    tryon_credits: int = 3
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
 
 
 class GarmentCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=160)
     category: GarmentCategory = "top"
     color: str = "Neutro"
     color_hex: str = "#D8C3A5"
@@ -48,9 +74,12 @@ class GarmentCreate(BaseModel):
     fabric: str | None = None
     season: Season = "all"
     occasions: list[str] = Field(default_factory=lambda: ["Casual"])
-    image_url: str
+    image_url: str = (
+        "https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80"
+    )
     cutout_url: str | None = None
     price: float | None = None
+    favorite: bool = False
 
 
 class GarmentResponse(GarmentCreate):
@@ -88,6 +117,15 @@ class OutfitRecommendRequest(BaseModel):
     occasion: str = "Trabalho"
     city: str = "São Paulo"
     garment_ids: list[str] | None = None
+
+
+class OutfitCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    occasion: str = "Casual"
+    weather_fit: str = "Personalizado no Estúdio"
+    rationale: str = ""
+    garment_ids: list[str] = Field(default_factory=list)
+    saved: bool = True
 
 
 class OutfitResponse(BaseModel):

@@ -24,10 +24,19 @@ export const INITIAL_USER: UserProfile = {
   name: 'Isabela',
   email: 'isabela@modellisa.app',
   city: 'São Paulo, BR',
+  segment: 'feminino',
   styleArchetypes: ['Minimalista Urbano', 'Alfaiataria Moderna'],
   colorPalette: ['#FAF8F5', '#171513', '#C6A477', '#72806E', '#8C5E3C'],
-  plan: 'atelier',
-  tryOnCreditsRemaining: 18,
+  measurements: {
+    heightCm: 168,
+    weightKg: 60,
+    bustCm: 88,
+    waistCm: 68,
+    hipsCm: 96,
+  },
+  plan: 'free',
+  planTier: 'free',
+  tryOnCreditsRemaining: 3,
   onboardingCompleted: false,
 };
 

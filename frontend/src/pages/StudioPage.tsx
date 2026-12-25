@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { BookmarkCheck, Check, Sparkles, Wand2 } from 'lucide-react';
+import { BookmarkCheck, Check, Loader2, Sparkles, Wand2 } from 'lucide-react';
 import { FlatLayCanvas } from '../components/FlatLayCanvas';
 import { useApp } from '../context/AppContext';
+import { api } from '../services/api';
 
 export function StudioPage() {
-  const { garments, saveOutfit, user } = useApp();
+  const { garments, saveOutfit } = useApp();
   const [selectedIds, setSelectedIds] = useState<string[]>(
     garments.slice(0, 3).map((g) => g.id)
   );
   const [title, setTitle] = useState('Look Editorial Personalizado');
   const [occasion, setOccasion] = useState('Jantar');
+  const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [tryOnLoading, setTryOnLoading] = useState(false);
   const [tryOnMessage, setTryOnMessage] = useState<string | null>(null);
 
   const selectedGarments = garments.filter((g) => selectedIds.includes(g.id));
@@ -21,24 +24,39 @@ export function StudioPage() {
     );
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedIds.length) return;
-    saveOutfit({
-      title: title.trim() || 'Look sem título',
-      occasion,
-      weatherFit: 'Personalizado no Estúdio',
-      rationale: 'Composição montada manualmente no Estúdio Flat-Lay do ModeLLISA.',
-      garmentIds: selectedIds,
-      saved: true,
-    });
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    setSaving(true);
+    try {
+      const ok = await saveOutfit({
+        title: title.trim() || 'Look sem título',
+        occasion,
+        weatherFit: 'Personalizado no Estúdio',
+        rationale: 'Composição montada no Estúdio Flat-Lay do ModeLLISA.',
+        garmentIds: selectedIds,
+        saved: true,
+      });
+      if (ok) {
+        setSavedNotice(true);
+        setTimeout(() => setSavedNotice(false), 2500);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleTryOn = () => {
-    setTryOnMessage(
-      `Provador Virtual pronto para ${selectedGarments.length} peças (${user.tryOnCreditsRemaining} créditos disponíveis). Conecte o backend FastAPI + Gemini para renderização ao vivo.`
-    );
+  const handleTryOn = async () => {
+    if (!selectedIds.length) return;
+    setTryOnLoading(true);
+    setTryOnMessage(null);
+    try {
+      const res = await api.generateTryOn({ garmentIds: selectedIds });
+      setTryOnMessage(`${res.notes} (modelo: ${res.model_used})`);
+    } catch (err) {
+      setTryOnMessage(err instanceof Error ? err.message : 'Erro ao executar o provador IA.');
+    } finally {
+      setTryOnLoading(false);
+    }
   };
 
   return (
@@ -96,21 +114,35 @@ export function StudioPage() {
           <div className="flex flex-col gap-2 pt-2">
             <button
               type="button"
-              onClick={handleTryOn}
-              disabled={!selectedIds.length}
+              onClick={() => void handleTryOn()}
+              disabled={!selectedIds.length || tryOnLoading}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso py-3 text-xs font-semibold text-ivory transition hover:bg-espresso/90 disabled:opacity-40"
             >
-              <Wand2 className="h-4 w-4 text-champagne" />
-              <span>Simular Provador IA</span>
+              {tryOnLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Gerando provador...</span>
+                </>
+              ) : (
+                <>
+                  <Wand2 className="h-4 w-4 text-champagne" />
+                  <span>Simular Provador IA</span>
+                </>
+              )}
             </button>
 
             <button
               type="button"
-              onClick={handleSave}
-              disabled={!selectedIds.length}
+              onClick={() => void handleSave()}
+              disabled={!selectedIds.length || saving}
               className="flex w-full items-center justify-center gap-2 rounded-full border border-espresso/20 bg-ivory py-2.5 text-xs font-semibold text-espresso transition hover:border-espresso disabled:opacity-40"
             >
-              {savedNotice ? (
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Salvando...</span>
+                </>
+              ) : savedNotice ? (
                 <>
                   <BookmarkCheck className="h-4 w-4 text-sage" />
                   <span>Look salvo no seu lookbook!</span>

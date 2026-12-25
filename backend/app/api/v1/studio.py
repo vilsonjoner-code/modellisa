@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user_id
-from app.models.models import Garment, Outfit
+from app.models.models import Garment, Outfit, User
 from app.schemas.schemas import (
+    OutfitCreateRequest,
     OutfitRecommendRequest,
     OutfitResponse,
     TryOnRequest,
@@ -18,10 +21,65 @@ from app.services.weather_service import weather_service
 
 router = APIRouter(prefix="/studio", tags=["studio"])
 
+FREE_PLAN_MAX_WEEKLY_OUTFITS = 5
+
+
+async def _enforce_weekly_outfit_limit(user_id: str, db: AsyncSession) -> None:
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado.",
+        )
+    if user.plan_tier == "free":
+        since = datetime.now(UTC) - timedelta(days=7)
+        weekly_count = await db.scalar(
+            select(func.count(Outfit.id)).where(
+                Outfit.user_id == user_id,
+                Outfit.created_at >= since,
+            )
+        )
+        if (weekly_count or 0) >= FREE_PLAN_MAX_WEEKLY_OUTFITS:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=(
+                    f"Limite semanal do plano gratuito atingido ({FREE_PLAN_MAX_WEEKLY_OUTFITS} looks/semana). "
+                    "Faça upgrade para o plano Atelier para gerar looks ilimitados."
+                ),
+            )
+
 
 @router.get("/weather", response_model=WeatherResponse)
 async def get_weather(city: str = "São Paulo") -> WeatherResponse:
     return await weather_service.get_weather(city)
+
+
+@router.get("/outfits", response_model=list[OutfitResponse])
+async def list_outfits(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[OutfitResponse]:
+    rows = (
+        await db.scalars(
+            select(Outfit).where(Outfit.user_id == user_id).order_by(Outfit.created_at.desc())
+        )
+    ).all()
+    return [OutfitResponse.model_validate(row) for row in rows]
+
+
+@router.post("/outfits", response_model=OutfitResponse, status_code=status.HTTP_201_CREATED)
+async def create_outfit(
+    payload: OutfitCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> OutfitResponse:
+    await _enforce_weekly_outfit_limit(user_id, db)
+
+    outfit = Outfit(user_id=user_id, **payload.model_dump())
+    db.add(outfit)
+    await db.commit()
+    await db.refresh(outfit)
+    return OutfitResponse.model_validate(outfit)
 
 
 @router.post("/recommend", response_model=OutfitResponse)
@@ -30,6 +88,8 @@ async def recommend_outfit(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> OutfitResponse:
+    await _enforce_weekly_outfit_limit(user_id, db)
+
     weather = await weather_service.get_weather(payload.city)
 
     stmt = select(Garment).where(Garment.user_id == user_id)

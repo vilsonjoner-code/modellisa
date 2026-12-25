@@ -13,6 +13,16 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'all';
 
 export type SubscriptionPlan = 'free' | 'atelier' | 'maison';
 
+export type SegmentType = 'feminino' | 'masculino' | 'sem_genero';
+
+export interface BodyMeasurements {
+  heightCm?: number | null;
+  weightKg?: number | null;
+  bustCm?: number | null;
+  waistCm?: number | null;
+  hipsCm?: number | null;
+}
+
 export interface Garment {
   id: string;
   name: string;
@@ -87,9 +97,12 @@ export interface UserProfile {
   name: string;
   email: string;
   city: string;
+  segment: SegmentType;
   styleArchetypes: string[];
   colorPalette: string[];
+  measurements: BodyMeasurements;
   plan: SubscriptionPlan;
+  planTier: SubscriptionPlan;
   tryOnCreditsRemaining: number;
   onboardingCompleted: boolean;
 }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle2, Circle, Luggage, MapPin, Plus } from 'lucide-react';
+import { Calendar, CheckCircle2, Circle, Loader2, Luggage, MapPin, Plus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export function TripsPage() {
@@ -7,25 +7,23 @@ export function TripsPage() {
   const [destination, setDestination] = useState('');
   const [startDate, setStartDate] = useState('2027-04-10');
   const [endDate, setEndDate] = useState('2027-04-15');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleCreateTrip = (e: FormEvent) => {
+  const handleCreateTrip = async (e: FormEvent) => {
     e.preventDefault();
     if (!destination.trim()) return;
-    const capsule = garments.slice(0, 6).map((g, idx) => ({
-      garmentId: g.id,
-      packed: false,
-      role: idx === 0 ? 'Peça-chave' : 'Combinação cápsula',
-    }));
-    addTrip({
-      destination: destination.trim(),
-      startDate,
-      endDate,
-      climateNote: 'Estimativa automática ajustada pelo motor de mala cápsula ModeLLISA.',
-      occasions: ['Passeio', 'Jantar'],
-      capsuleOutfitsCount: Math.max(capsule.length + 2, 4),
-      packingList: capsule,
-    });
-    setDestination('');
+    setSubmitting(true);
+    try {
+      await addTrip({
+        destination: destination.trim(),
+        startDate,
+        endDate,
+        occasions: ['Passeio', 'Jantar'],
+      });
+      setDestination('');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -75,85 +73,99 @@ export function TripsPage() {
         <div className="sm:col-span-3">
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-espresso py-2.5 text-xs font-semibold text-ivory transition hover:bg-espresso/90"
+            disabled={submitting}
+            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-espresso py-2.5 text-xs font-semibold text-ivory transition hover:bg-espresso/90 disabled:opacity-60"
           >
-            <Plus className="h-4 w-4" />
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
             <span>Gerar mala cápsula</span>
           </button>
         </div>
       </form>
 
       <div className="space-y-5">
-        {trips.map((trip) => {
-          const packedCount = trip.packingList.filter((item) => item.packed).length;
-          return (
-            <section
-              key={trip.id}
-              className="rounded-3xl border border-espresso/10 bg-white p-6 shadow-sm"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-medium text-terracotta">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>{trip.destination}</span>
+        {trips.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-espresso/20 bg-white p-10 text-center">
+            <p className="font-editorial text-2xl text-espresso">Nenhuma viagem planejada ainda</p>
+            <p className="mt-1 text-xs text-espresso/55">
+              Informe seu próximo destino acima para montar uma mala cápsula com suas peças.
+            </p>
+          </div>
+        ) : (
+          trips.map((trip) => {
+            const packedCount = trip.packingList.filter((item) => item.packed).length;
+            return (
+              <section
+                key={trip.id}
+                className="rounded-3xl border border-espresso/10 bg-white p-6 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs font-medium text-terracotta">
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>{trip.destination}</span>
+                    </div>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-espresso/55">
+                      <Calendar className="h-3.5 w-3.5" />
+                      {trip.startDate} até {trip.endDate} · {trip.capsuleOutfitsCount} looks possíveis
+                    </p>
+                    <p className="mt-2 text-sm text-espresso/75">{trip.climateNote}</p>
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-espresso/55">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {trip.startDate} até {trip.endDate} · {trip.capsuleOutfitsCount} looks possíveis
-                  </p>
-                  <p className="mt-2 text-sm text-espresso/75">{trip.climateNote}</p>
+
+                  <div className="inline-flex items-center gap-2 rounded-full bg-linen px-3.5 py-1.5 text-xs font-semibold text-espresso">
+                    <Luggage className="h-4 w-4 text-terracotta" />
+                    <span>
+                      {packedCount}/{trip.packingList.length} na mala
+                    </span>
+                  </div>
                 </div>
 
-                <div className="inline-flex items-center gap-2 rounded-full bg-linen px-3.5 py-1.5 text-xs font-semibold text-espresso">
-                  <Luggage className="h-4 w-4 text-terracotta" />
-                  <span>
-                    {packedCount}/{trip.packingList.length} na mala
-                  </span>
+                <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {trip.packingList.map((entry) => {
+                    const garment = garments.find((g) => g.id === entry.garmentId);
+                    if (!garment) return null;
+                    return (
+                      <button
+                        key={entry.garmentId}
+                        type="button"
+                        onClick={() => togglePackedItem(trip.id, entry.garmentId)}
+                        className={`flex items-center gap-3 rounded-2xl border p-2.5 text-left transition ${
+                          entry.packed
+                            ? 'border-sage/40 bg-sage/10'
+                            : 'border-espresso/10 bg-ivory/50 hover:border-espresso/30'
+                        }`}
+                      >
+                        <img
+                          src={garment.imageUrl}
+                          alt={garment.name}
+                          className="h-12 w-12 rounded-xl object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`truncate text-xs font-semibold ${
+                              entry.packed ? 'line-through text-espresso/50' : 'text-espresso'
+                            }`}
+                          >
+                            {garment.name}
+                          </p>
+                          <p className="text-[11px] text-espresso/55">{entry.role}</p>
+                        </div>
+                        {entry.packed ? (
+                          <CheckCircle2 className="h-5 w-5 shrink-0 text-sage" />
+                        ) : (
+                          <Circle className="h-5 w-5 shrink-0 text-espresso/30" />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-
-              <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {trip.packingList.map((entry) => {
-                  const garment = garments.find((g) => g.id === entry.garmentId);
-                  if (!garment) return null;
-                  return (
-                    <button
-                      key={entry.garmentId}
-                      type="button"
-                      onClick={() => togglePackedItem(trip.id, entry.garmentId)}
-                      className={`flex items-center gap-3 rounded-2xl border p-2.5 text-left transition ${
-                        entry.packed
-                          ? 'border-sage/40 bg-sage/10'
-                          : 'border-espresso/10 bg-ivory/50 hover:border-espresso/30'
-                      }`}
-                    >
-                      <img
-                        src={garment.imageUrl}
-                        alt={garment.name}
-                        className="h-12 w-12 rounded-xl object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`truncate text-xs font-semibold ${
-                            entry.packed ? 'line-through text-espresso/50' : 'text-espresso'
-                          }`}
-                        >
-                          {garment.name}
-                        </p>
-                        <p className="text-[11px] text-espresso/55">{entry.role}</p>
-                      </div>
-                      {entry.packed ? (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-sage" />
-                      ) : (
-                        <Circle className="h-5 w-5 shrink-0 text-espresso/30" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+              </section>
+            );
+          })
+        )}
       </div>
     </div>
   );

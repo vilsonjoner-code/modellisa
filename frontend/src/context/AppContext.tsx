@@ -1,15 +1,20 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import {
-  INITIAL_OUTFITS,
-  INITIAL_TRIPS,
-  INITIAL_USER,
-  INITIAL_WEATHER,
-  MOCK_GARMENTS,
-} from '../data/mockCatalog';
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { INITIAL_WEATHER } from '../data/mockCatalog';
+import { ApiError, TOKEN_STORAGE_KEY, api } from '../services/api';
 import type {
   AppTab,
+  BodyMeasurements,
   Garment,
   Outfit,
+  SegmentType,
   SubscriptionPlan,
   TripPlan,
   UserProfile,
@@ -19,94 +24,272 @@ import type {
 interface AppContextValue {
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
-  user: UserProfile;
+  authLoading: boolean;
+  isAuthenticated: boolean;
+  user: UserProfile | null;
+  login: (payload: { email: string; password: string }) => Promise<void>;
+  register: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    city?: string;
+  }) => Promise<void>;
+  logout: () => void;
   updateUser: (patch: Partial<UserProfile>) => void;
-  completeOnboarding: (payload: { name: string; city: string; styleArchetypes: string[] }) => void;
+  completeOnboarding: (payload: {
+    name: string;
+    city: string;
+    segment: SegmentType;
+    styleArchetypes: string[];
+    measurements: BodyMeasurements;
+  }) => Promise<void>;
   weather: WeatherSummary;
   garments: Garment[];
-  addGarment: (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>) => void;
-  toggleFavoriteGarment: (id: string) => void;
-  removeGarment: (id: string) => void;
+  refreshWardrobe: () => Promise<void>;
+  addGarment: (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>) => Promise<boolean>;
+  toggleFavoriteGarment: (id: string) => Promise<void>;
+  removeGarment: (id: string) => Promise<void>;
   outfits: Outfit[];
-  saveOutfit: (outfit: Omit<Outfit, 'id' | 'createdAt'>) => void;
+  recommendDailyOutfit: (occasion: string) => Promise<Outfit | null>;
+  saveOutfit: (outfit: Omit<Outfit, 'id' | 'createdAt'>) => Promise<boolean>;
   trips: TripPlan[];
-  addTrip: (trip: Omit<TripPlan, 'id'>) => void;
+  addTrip: (payload: {
+    destination: string;
+    startDate: string;
+    endDate: string;
+    occasions: string[];
+  }) => Promise<void>;
   togglePackedItem: (tripId: string, garmentId: string) => void;
   isQuickCaptureOpen: boolean;
   setQuickCaptureOpen: (open: boolean) => void;
   isPlansModalOpen: boolean;
   setPlansModalOpen: (open: boolean) => void;
-  selectPlan: (plan: SubscriptionPlan) => void;
+  planLimitReason: string | null;
+  clearPlanLimitReason: () => void;
+  selectPlan: (plan: SubscriptionPlan) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [activeTab, setActiveTab] = useState<AppTab>('today');
-  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [weather, setWeather] = useState<WeatherSummary>(INITIAL_WEATHER);
-  const [garments, setGarments] = useState<Garment[]>(MOCK_GARMENTS);
-  const [outfits, setOutfits] = useState<Outfit[]>(INITIAL_OUTFITS);
-  const [trips, setTrips] = useState<TripPlan[]>(INITIAL_TRIPS);
+  const [garments, setGarments] = useState<Garment[]>([]);
+  const [outfits, setOutfits] = useState<Outfit[]>([]);
+  const [trips, setTrips] = useState<TripPlan[]>([]);
   const [isQuickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [isPlansModalOpen, setPlansModalOpen] = useState(false);
+  const [planLimitReason, setPlanLimitReason] = useState<string | null>(null);
 
-  const updateUser = (patch: Partial<UserProfile>) => {
-    setUser((prev) => ({ ...prev, ...patch }));
-    if (patch.city) {
-      setWeather((prev) => ({ ...prev, city: patch.city!.split(',')[0].trim() }));
+  const handlePaymentRequired = useCallback((err: unknown): boolean => {
+    if (err instanceof ApiError && err.status === 402) {
+      setPlanLimitReason(err.message);
+      setQuickCaptureOpen(false);
+      setPlansModalOpen(true);
+      return true;
     }
-  };
+    return false;
+  }, []);
 
-  const completeOnboarding = (payload: {
-    name: string;
-    city: string;
-    styleArchetypes: string[];
-  }) => {
-    updateUser({
-      name: payload.name || INITIAL_USER.name,
-      city: payload.city || INITIAL_USER.city,
-      styleArchetypes: payload.styleArchetypes.length
-        ? payload.styleArchetypes
-        : INITIAL_USER.styleArchetypes,
-      onboardingCompleted: true,
-    });
-  };
+  const hydrateUserData = useCallback(async (profile: UserProfile) => {
+    const [itemsRes, outfitsRes, tripsRes, weatherRes] = await Promise.allSettled([
+      api.listItems(),
+      api.listOutfits(),
+      api.listTrips(),
+      api.getWeather(profile.city || 'São Paulo'),
+    ]);
 
-  const addGarment = (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>) => {
-    const newItem: Garment = {
-      ...garment,
-      id: `g_${Date.now()}`,
-      wearCount: 0,
-      createdAt: new Date().toISOString(),
+    if (itemsRes.status === 'fulfilled') setGarments(itemsRes.value);
+    if (outfitsRes.status === 'fulfilled') setOutfits(outfitsRes.value);
+    if (tripsRes.status === 'fulfilled') setTrips(tripsRes.value);
+    if (weatherRes.status === 'fulfilled') setWeather(weatherRes.value);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function bootstrap() {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!token) {
+        if (active) setAuthLoading(false);
+        return;
+      }
+      try {
+        const me = await api.getMe();
+        if (!active) return;
+        setUser(me);
+        await hydrateUserData(me);
+      } catch {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+    void bootstrap();
+    return () => {
+      active = false;
     };
-    setGarments((prev) => [newItem, ...prev]);
-  };
+  }, [hydrateUserData]);
 
-  const toggleFavoriteGarment = (id: string) => {
-    setGarments((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, favorite: !item.favorite } : item))
-    );
-  };
+  const login = useCallback(
+    async (payload: { email: string; password: string }) => {
+      const { accessToken, user: loggedUser } = await api.login(payload);
+      localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+      setUser(loggedUser);
+      await hydrateUserData(loggedUser);
+    },
+    [hydrateUserData]
+  );
 
-  const removeGarment = (id: string) => {
+  const register = useCallback(
+    async (payload: { name: string; email: string; password: string; city?: string }) => {
+      const { accessToken, user: createdUser } = await api.register(payload);
+      localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+      setUser(createdUser);
+      await hydrateUserData(createdUser);
+    },
+    [hydrateUserData]
+  );
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setUser(null);
+    setGarments([]);
+    setOutfits([]);
+    setTrips([]);
+    setActiveTab('today');
+  }, []);
+
+  const updateUser = useCallback((patch: Partial<UserProfile>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
+  const completeOnboarding = useCallback(
+    async (payload: {
+      name: string;
+      city: string;
+      segment: SegmentType;
+      styleArchetypes: string[];
+      measurements: BodyMeasurements;
+    }) => {
+      await api.updateProfile({
+        name: payload.name,
+        city: payload.city,
+        segment: payload.segment,
+        styleArchetypes: payload.styleArchetypes,
+        onboardingCompleted: true,
+      });
+      const updated = await api.updateMeasurements(payload.measurements);
+      setUser(updated);
+      try {
+        const w = await api.getWeather(updated.city);
+        setWeather(w);
+      } catch {
+        // mantém clima atual
+      }
+    },
+    []
+  );
+
+  const refreshWardrobe = useCallback(async () => {
+    const items = await api.listItems();
+    setGarments(items);
+  }, []);
+
+  const addGarment = useCallback(
+    async (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>): Promise<boolean> => {
+      try {
+        const created = await api.createItem({
+          name: garment.name,
+          category: garment.category,
+          color: garment.color,
+          colorHex: garment.colorHex,
+          brand: garment.brand,
+          fabric: garment.fabric,
+          season: garment.season,
+          occasions: garment.occasions,
+          imageUrl: garment.imageUrl,
+          price: garment.price,
+        });
+        setGarments((prev) => [created, ...prev]);
+        return true;
+      } catch (err) {
+        if (handlePaymentRequired(err)) {
+          return false;
+        }
+        throw err;
+      }
+    },
+    [handlePaymentRequired]
+  );
+
+  const toggleFavoriteGarment = useCallback(async (id: string) => {
+    const updated = await api.toggleFavoriteItem(id);
+    setGarments((prev) => prev.map((item) => (item.id === id ? updated : item)));
+  }, []);
+
+  const removeGarment = useCallback(async (id: string) => {
+    await api.deleteItem(id);
     setGarments((prev) => prev.filter((item) => item.id !== id));
-  };
+  }, []);
 
-  const saveOutfit = (outfit: Omit<Outfit, 'id' | 'createdAt'>) => {
-    const newOutfit: Outfit = {
-      ...outfit,
-      id: `out_${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setOutfits((prev) => [newOutfit, ...prev]);
-  };
+  const recommendDailyOutfit = useCallback(
+    async (occasion: string): Promise<Outfit | null> => {
+      try {
+        const created = await api.recommendOutfit({
+          occasion,
+          city: user?.city || weather.city,
+        });
+        setOutfits((prev) => [created, ...prev]);
+        return created;
+      } catch (err) {
+        if (handlePaymentRequired(err)) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    [handlePaymentRequired, user?.city, weather.city]
+  );
 
-  const addTrip = (trip: Omit<TripPlan, 'id'>) => {
-    setTrips((prev) => [{ ...trip, id: `trip_${Date.now()}` }, ...prev]);
-  };
+  const saveOutfit = useCallback(
+    async (outfit: Omit<Outfit, 'id' | 'createdAt'>): Promise<boolean> => {
+      try {
+        const created = await api.createOutfit({
+          title: outfit.title,
+          occasion: outfit.occasion,
+          weatherFit: outfit.weatherFit,
+          rationale: outfit.rationale,
+          garmentIds: outfit.garmentIds,
+        });
+        setOutfits((prev) => [created, ...prev]);
+        return true;
+      } catch (err) {
+        if (handlePaymentRequired(err)) {
+          return false;
+        }
+        throw err;
+      }
+    },
+    [handlePaymentRequired]
+  );
 
-  const togglePackedItem = (tripId: string, garmentId: string) => {
+  const addTrip = useCallback(
+    async (payload: {
+      destination: string;
+      startDate: string;
+      endDate: string;
+      occasions: string[];
+    }) => {
+      const created = await api.createTripPlan(payload);
+      setTrips((prev) => [created, ...prev]);
+    },
+    []
+  );
+
+  const togglePackedItem = useCallback((tripId: string, garmentId: string) => {
     setTrips((prev) =>
       prev.map((trip) =>
         trip.id !== tripId
@@ -119,27 +302,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }
       )
     );
-  };
+  }, []);
 
-  const selectPlan = (plan: SubscriptionPlan) => {
-    const credits = plan === 'maison' ? 120 : plan === 'atelier' ? 30 : 3;
-    setUser((prev) => ({ ...prev, plan, tryOnCreditsRemaining: credits }));
+  const selectPlan = useCallback(async (plan: SubscriptionPlan) => {
+    if (plan === 'free') {
+      setPlansModalOpen(false);
+      return;
+    }
+    await api.createCheckoutSession(plan);
+    const refreshed = await api.getMe();
+    setUser(refreshed);
+    setPlanLimitReason(null);
     setPlansModalOpen(false);
-  };
+  }, []);
+
+  const clearPlanLimitReason = useCallback(() => setPlanLimitReason(null), []);
 
   const value = useMemo<AppContextValue>(
     () => ({
       activeTab,
       setActiveTab,
+      authLoading,
+      isAuthenticated: Boolean(user),
       user,
+      login,
+      register,
+      logout,
       updateUser,
       completeOnboarding,
       weather,
       garments,
+      refreshWardrobe,
       addGarment,
       toggleFavoriteGarment,
       removeGarment,
       outfits,
+      recommendDailyOutfit,
       saveOutfit,
       trips,
       addTrip,
@@ -148,9 +346,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setQuickCaptureOpen,
       isPlansModalOpen,
       setPlansModalOpen,
+      planLimitReason,
+      clearPlanLimitReason,
       selectPlan,
     }),
-    [activeTab, user, weather, garments, outfits, trips, isQuickCaptureOpen, isPlansModalOpen]
+    [
+      activeTab,
+      authLoading,
+      user,
+      login,
+      register,
+      logout,
+      updateUser,
+      completeOnboarding,
+      weather,
+      garments,
+      refreshWardrobe,
+      addGarment,
+      toggleFavoriteGarment,
+      removeGarment,
+      outfits,
+      recommendDailyOutfit,
+      saveOutfit,
+      trips,
+      addTrip,
+      togglePackedItem,
+      isQuickCaptureOpen,
+      isPlansModalOpen,
+      planLimitReason,
+      clearPlanLimitReason,
+      selectPlan,
+    ]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

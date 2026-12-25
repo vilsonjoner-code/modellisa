@@ -23,7 +23,18 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     city: Mapped[str] = mapped_column(String(120), default="São Paulo, BR")
+    segment: Mapped[str] = mapped_column(String(32), default="feminino")
     style_archetypes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # Body measurements
+    height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bust_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    waist_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hips_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # Subscription
     plan: Mapped[str] = mapped_column(String(32), default="free")
     tryon_credits: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
@@ -37,6 +48,10 @@ class User(Base):
     trips: Mapped[list["Trip"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
     )
+
+    @property
+    def plan_tier(self) -> str:
+        return self.plan
 
 
 class Garment(Base):

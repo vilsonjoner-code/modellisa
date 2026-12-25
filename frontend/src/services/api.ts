@@ -1,19 +1,195 @@
-import type { Garment, Outfit, TripPlan, WeatherSummary } from '../types';
+import type {
+  BodyMeasurements,
+  Garment,
+  GarmentCategory,
+  Outfit,
+  Season,
+  SegmentType,
+  SubscriptionPlan,
+  TripPlan,
+  UserProfile,
+  WeatherSummary,
+} from '../types';
 
 const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
   'http://localhost:8000/api/v1';
 
-class ApiError extends Error {
+export const TOKEN_STORAGE_KEY = 'modellisa_token';
+
+export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
     super(message);
+    this.name = 'ApiError';
     this.status = status;
   }
 }
 
+interface RawUser {
+  id: string;
+  name: string;
+  email: string;
+  city: string;
+  segment?: string;
+  style_archetypes?: string[];
+  onboarding_completed?: boolean;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  bust_cm?: number | null;
+  waist_cm?: number | null;
+  hips_cm?: number | null;
+  plan?: string;
+  plan_tier?: string;
+  tryon_credits?: number;
+}
+
+interface RawGarment {
+  id: string;
+  name: string;
+  category: GarmentCategory;
+  color: string;
+  color_hex: string;
+  brand?: string | null;
+  fabric?: string | null;
+  season: Season;
+  occasions: string[];
+  image_url: string;
+  cutout_url?: string | null;
+  wear_count: number;
+  favorite: boolean;
+  price?: number | null;
+  created_at: string;
+}
+
+interface RawOutfit {
+  id: string;
+  title: string;
+  occasion: string;
+  weather_fit: string;
+  rationale: string;
+  garment_ids: string[];
+  tryon_image_url?: string | null;
+  saved: boolean;
+  created_at: string;
+}
+
+interface RawWeather {
+  city: string;
+  temperature_c: number;
+  feels_like_c: number;
+  condition: string;
+  icon: 'sun' | 'cloud' | 'rain' | 'wind';
+  min_c: number;
+  max_c: number;
+  humidity: number;
+  advice: string;
+}
+
+interface RawTrip {
+  id: string;
+  destination: string;
+  start_date: string;
+  end_date: string;
+  climate_note: string;
+  occasions: string[];
+  packing_list: { garment_id: string; packed: boolean; role: string }[];
+  capsule_outfits_count: number;
+}
+
+const DEFAULT_PALETTE = ['#FAF8F5', '#171513', '#C6A477', '#72806E', '#9E6240'];
+
+function mapUser(raw: RawUser): UserProfile {
+  const plan = ((raw.plan_tier || raw.plan || 'free') as SubscriptionPlan);
+  return {
+    id: raw.id,
+    name: raw.name,
+    email: raw.email,
+    city: raw.city || 'São Paulo, BR',
+    segment: ((raw.segment || 'feminino') as SegmentType),
+    styleArchetypes: raw.style_archetypes || [],
+    colorPalette: DEFAULT_PALETTE,
+    measurements: {
+      heightCm: raw.height_cm ?? null,
+      weightKg: raw.weight_kg ?? null,
+      bustCm: raw.bust_cm ?? null,
+      waistCm: raw.waist_cm ?? null,
+      hipsCm: raw.hips_cm ?? null,
+    },
+    plan,
+    planTier: plan,
+    tryOnCreditsRemaining: raw.tryon_credits ?? 3,
+    onboardingCompleted: Boolean(raw.onboarding_completed),
+  };
+}
+
+function mapGarment(raw: RawGarment): Garment {
+  return {
+    id: raw.id,
+    name: raw.name,
+    category: raw.category,
+    color: raw.color,
+    colorHex: raw.color_hex,
+    brand: raw.brand ?? undefined,
+    fabric: raw.fabric ?? undefined,
+    season: raw.season,
+    occasions: raw.occasions || [],
+    imageUrl: raw.image_url,
+    cutoutUrl: raw.cutout_url ?? undefined,
+    wearCount: raw.wear_count ?? 0,
+    favorite: Boolean(raw.favorite),
+    price: raw.price ?? undefined,
+    createdAt: raw.created_at,
+  };
+}
+
+function mapOutfit(raw: RawOutfit): Outfit {
+  return {
+    id: raw.id,
+    title: raw.title,
+    occasion: raw.occasion,
+    weatherFit: raw.weather_fit,
+    rationale: raw.rationale,
+    garmentIds: raw.garment_ids || [],
+    tryOnImageUrl: raw.tryon_image_url ?? undefined,
+    saved: Boolean(raw.saved),
+    createdAt: raw.created_at,
+  };
+}
+
+function mapWeather(raw: RawWeather): WeatherSummary {
+  return {
+    city: raw.city,
+    temperatureC: raw.temperature_c,
+    feelsLikeC: raw.feels_like_c,
+    condition: raw.condition,
+    icon: raw.icon,
+    minC: raw.min_c,
+    maxC: raw.max_c,
+    humidity: raw.humidity,
+    advice: raw.advice,
+  };
+}
+
+function mapTrip(raw: RawTrip): TripPlan {
+  return {
+    id: raw.id,
+    destination: raw.destination,
+    startDate: raw.start_date,
+    endDate: raw.end_date,
+    climateNote: raw.climate_note,
+    occasions: raw.occasions || [],
+    capsuleOutfitsCount: raw.capsule_outfits_count ?? 0,
+    packingList: (raw.packing_list || []).map((item) => ({
+      garmentId: item.garment_id,
+      packed: item.packed,
+      role: item.role,
+    })),
+  };
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('modellisa_token');
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
   const headers = new Headers(options.headers);
 
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -29,8 +205,17 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => response.statusText);
-    throw new ApiError(detail || 'Erro na requisição da API ModeLLISA', response.status);
+    let message = response.statusText || 'Erro na requisição da API ModeLLISA';
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (errBody?.detail) {
+        message = typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+      }
+    } catch {
+      const text = await response.text().catch(() => '');
+      if (text) message = text;
+    }
+    throw new ApiError(message, response.status);
   }
 
   if (response.status === 204) {
@@ -42,72 +227,203 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   baseUrl: API_BASE_URL,
 
-  async healthCheck(): Promise<{ status: string }> {
-    const root = API_BASE_URL.replace(/\/api\/v1$/, '');
-    const res = await fetch(`${root}/health`);
-    if (!res.ok) throw new ApiError('Backend indisponível', res.status);
-    return (await res.json()) as { status: string };
-  },
-
-  async login(email: string, password: string): Promise<{ access_token: string }> {
-    return request('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-  },
-
-  async listGarments(): Promise<Garment[]> {
-    return request('/wardrobe/garments');
-  },
-
-  async uploadGarment(file: File, name?: string): Promise<Garment> {
-    const form = new FormData();
-    form.append('file', file);
-    if (name) form.append('name', name);
-    return request('/wardrobe/garments/upload', {
-      method: 'POST',
-      body: form,
-    });
-  },
-
-  async generateDailyOutfit(payload: {
-    occasion: string;
-    city: string;
-    garment_ids?: string[];
-  }): Promise<Outfit> {
-    return request('/studio/recommend', {
+  async register(payload: {
+    name: string;
+    email: string;
+    password: string;
+    city?: string;
+  }): Promise<{ accessToken: string; user: UserProfile }> {
+    const data = await request<{ access_token: string; user: RawUser }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    return { accessToken: data.access_token, user: mapUser(data.user) };
+  },
+
+  async login(payload: {
+    email: string;
+    password: string;
+  }): Promise<{ accessToken: string; user: UserProfile }> {
+    const data = await request<{ access_token: string; user: RawUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return { accessToken: data.access_token, user: mapUser(data.user) };
+  },
+
+  async getMe(): Promise<UserProfile> {
+    const raw = await request<RawUser>('/auth/me');
+    return mapUser(raw);
+  },
+
+  async updateProfile(payload: {
+    name?: string;
+    city?: string;
+    segment?: SegmentType;
+    styleArchetypes?: string[];
+    onboardingCompleted?: boolean;
+  }): Promise<UserProfile> {
+    const raw = await request<RawUser>('/auth/me/profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: payload.name,
+        city: payload.city,
+        segment: payload.segment,
+        style_archetypes: payload.styleArchetypes,
+        onboarding_completed: payload.onboardingCompleted,
+      }),
+    });
+    return mapUser(raw);
+  },
+
+  async updateMeasurements(payload: BodyMeasurements): Promise<UserProfile> {
+    const raw = await request<RawUser>('/auth/me/measurements', {
+      method: 'PUT',
+      body: JSON.stringify({
+        height_cm: payload.heightCm ?? null,
+        weight_kg: payload.weightKg ?? null,
+        bust_cm: payload.bustCm ?? null,
+        waist_cm: payload.waistCm ?? null,
+        hips_cm: payload.hipsCm ?? null,
+      }),
+    });
+    return mapUser(raw);
+  },
+
+  async listItems(): Promise<Garment[]> {
+    const rows = await request<RawGarment[]>('/wardrobe/items');
+    return rows.map(mapGarment);
+  },
+
+  async createItem(payload: {
+    name: string;
+    category: GarmentCategory;
+    color: string;
+    colorHex: string;
+    brand?: string;
+    fabric?: string;
+    season: Season;
+    occasions: string[];
+    imageUrl: string;
+    price?: number;
+  }): Promise<Garment> {
+    const raw = await request<RawGarment>('/wardrobe/items', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: payload.name,
+        category: payload.category,
+        color: payload.color,
+        color_hex: payload.colorHex,
+        brand: payload.brand ?? null,
+        fabric: payload.fabric ?? null,
+        season: payload.season,
+        occasions: payload.occasions,
+        image_url: payload.imageUrl,
+        price: payload.price ?? null,
+      }),
+    });
+    return mapGarment(raw);
+  },
+
+  async toggleFavoriteItem(id: string): Promise<Garment> {
+    const raw = await request<RawGarment>(`/wardrobe/items/${id}/favorite`, {
+      method: 'PATCH',
+    });
+    return mapGarment(raw);
+  },
+
+  async deleteItem(id: string): Promise<void> {
+    await request<void>(`/wardrobe/items/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async listOutfits(): Promise<Outfit[]> {
+    const rows = await request<RawOutfit[]>('/studio/outfits');
+    return rows.map(mapOutfit);
+  },
+
+  async createOutfit(payload: {
+    title: string;
+    occasion: string;
+    weatherFit: string;
+    rationale: string;
+    garmentIds: string[];
+  }): Promise<Outfit> {
+    const raw = await request<RawOutfit>('/studio/outfits', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: payload.title,
+        occasion: payload.occasion,
+        weather_fit: payload.weatherFit,
+        rationale: payload.rationale,
+        garment_ids: payload.garmentIds,
+        saved: true,
+      }),
+    });
+    return mapOutfit(raw);
+  },
+
+  async recommendOutfit(payload: {
+    occasion: string;
+    city: string;
+    garmentIds?: string[];
+  }): Promise<Outfit> {
+    const raw = await request<RawOutfit>('/studio/recommend', {
+      method: 'POST',
+      body: JSON.stringify({
+        occasion: payload.occasion,
+        city: payload.city,
+        garment_ids: payload.garmentIds,
+      }),
+    });
+    return mapOutfit(raw);
   },
 
   async generateTryOn(payload: {
-    garment_ids: string[];
-    pose_prompt?: string;
-  }): Promise<{ preview_url: string; notes: string }> {
+    garmentIds: string[];
+    posePrompt?: string;
+  }): Promise<{ preview_url: string; notes: string; model_used: string }> {
     return request('/studio/tryon', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        garment_ids: payload.garmentIds,
+        pose_prompt: payload.posePrompt,
+      }),
     });
   },
 
   async getWeather(city: string): Promise<WeatherSummary> {
-    return request(`/studio/weather?city=${encodeURIComponent(city)}`);
+    const raw = await request<RawWeather>(`/studio/weather?city=${encodeURIComponent(city)}`);
+    return mapWeather(raw);
+  },
+
+  async listTrips(): Promise<TripPlan[]> {
+    const rows = await request<RawTrip[]>('/trips/');
+    return rows.map(mapTrip);
   },
 
   async createTripPlan(payload: {
     destination: string;
-    start_date: string;
-    end_date: string;
+    startDate: string;
+    endDate: string;
     occasions: string[];
   }): Promise<TripPlan> {
-    return request('/trips/plan', {
+    const raw = await request<RawTrip>('/trips/plan', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        destination: payload.destination,
+        start_date: payload.startDate,
+        end_date: payload.endDate,
+        occasions: payload.occasions,
+      }),
     });
+    return mapTrip(raw);
   },
 
-  async createCheckoutSession(plan: 'atelier' | 'maison'): Promise<{ checkout_url: string }> {
+  async createCheckoutSession(
+    plan: 'atelier' | 'maison'
+  ): Promise<{ checkout_url: string; plan: string; mode: 'stripe' | 'demo' }> {
     return request('/billing/checkout', {
       method: 'POST',
       body: JSON.stringify({ plan }),

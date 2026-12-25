@@ -5,7 +5,7 @@ import { CATEGORY_LABELS } from '../data/mockCatalog';
 import type { GarmentCategory } from '../types';
 
 export function WardrobePage() {
-  const { garments, toggleFavoriteGarment, removeGarment, setQuickCaptureOpen } = useApp();
+  const { user, garments, toggleFavoriteGarment, removeGarment, setQuickCaptureOpen } = useApp();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GarmentCategory | 'all'>('all');
 
@@ -22,18 +22,21 @@ export function WardrobePage() {
     });
   }, [garments, query, category]);
 
+  const isFreePlan = user?.planTier === 'free';
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta">
-            Acervo Digital
+            Acervo Digital · PostgreSQL
           </p>
           <h1 className="mt-1 font-editorial text-3xl font-semibold text-espresso sm:text-4xl">
             Meu Guarda-Roupa
           </h1>
           <p className="mt-1 text-sm text-espresso/60">
-            {garments.length} peças catalogadas com tags de cor, tecido e ocasião.
+            {garments.length} {garments.length === 1 ? 'peça catalogada' : 'peças catalogadas'}
+            {isFreePlan ? ' (limite do plano gratuito: 10 peças)' : ' · peças ilimitadas'}.
           </p>
         </div>
 
@@ -88,60 +91,73 @@ export function WardrobePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {filtered.map((item) => (
-          <article
-            key={item.id}
-            className="group overflow-hidden rounded-2xl border border-espresso/10 bg-white shadow-sm transition hover:shadow-md"
-          >
-            <div className="relative aspect-[4/5] overflow-hidden bg-linen">
-              <img
-                src={item.imageUrl}
-                alt={item.name}
-                loading="lazy"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-              />
-              <button
-                type="button"
-                onClick={() => toggleFavoriteGarment(item.id)}
-                aria-label="Favoritar peça"
-                className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-ivory/90 text-espresso shadow-sm transition hover:scale-105"
-              >
-                <Heart
-                  className={`h-4 w-4 ${
-                    item.favorite ? 'fill-terracotta text-terracotta' : 'text-espresso/60'
-                  }`}
+      {filtered.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-espresso/20 bg-white p-10 text-center">
+          <p className="font-editorial text-2xl text-espresso">Nenhuma peça encontrada</p>
+          <p className="mt-1 text-xs text-espresso/55">
+            {garments.length === 0
+              ? 'Adicione sua primeira peça para montar seu closet inteligente.'
+              : 'Tente limpar os filtros de busca ou categoria.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {filtered.map((item) => (
+            <article
+              key={item.id}
+              className="group overflow-hidden rounded-2xl border border-espresso/10 bg-white shadow-sm transition hover:shadow-md"
+            >
+              <div className="relative aspect-[4/5] overflow-hidden bg-linen">
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                 />
-              </button>
-            </div>
-
-            <div className="p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-espresso/55">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full border border-espresso/15"
-                    style={{ backgroundColor: item.colorHex }}
-                  />
-                  {item.color}
-                </span>
-                <span className="text-[11px] text-espresso/45">{item.wearCount} usos</span>
-              </div>
-              <h3 className="mt-1 truncate text-sm font-semibold text-espresso">{item.name}</h3>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-xs text-espresso/55">{item.brand || CATEGORY_LABELS[item.category]}</span>
                 <button
                   type="button"
-                  onClick={() => removeGarment(item.id)}
-                  aria-label={`Excluir ${item.name}`}
-                  className="text-espresso/35 transition hover:text-red-600"
+                  onClick={() => void toggleFavoriteGarment(item.id)}
+                  aria-label="Favoritar peça"
+                  className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-ivory/90 text-espresso shadow-sm transition hover:scale-105"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Heart
+                    className={`h-4 w-4 ${
+                      item.favorite ? 'fill-terracotta text-terracotta' : 'text-espresso/60'
+                    }`}
+                  />
                 </button>
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
+
+              <div className="p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-espresso/55">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full border border-espresso/15"
+                      style={{ backgroundColor: item.colorHex }}
+                    />
+                    {item.color}
+                  </span>
+                  <span className="text-[11px] text-espresso/45">{item.wearCount} usos</span>
+                </div>
+                <h3 className="mt-1 truncate text-sm font-semibold text-espresso">{item.name}</h3>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-xs text-espresso/55">
+                    {item.brand || CATEGORY_LABELS[item.category]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void removeGarment(item.id)}
+                    aria-label={`Excluir ${item.name}`}
+                    className="text-espresso/35 transition hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

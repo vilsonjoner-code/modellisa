@@ -1,4 +1,5 @@
-import { Check, Crown, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Crown, Loader2, Sparkles, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { SubscriptionPlan } from '../types';
 
@@ -15,7 +16,11 @@ const PLANS: {
     name: 'Essencial',
     price: 'R$ 0/mês',
     tagline: 'Para organizar o guarda-roupa cápsula inicial.',
-    features: ['Até 40 peças catalogadas', 'Sugestão diária por clima', '3 provadores virtuais/mês'],
+    features: [
+      'Até 10 peças catalogadas no closet',
+      'Até 5 looks gerados por semana',
+      '3 provadores virtuais/mês',
+    ],
   },
   {
     id: 'atelier',
@@ -24,9 +29,9 @@ const PLANS: {
     tagline: 'Curadoria completa com IA e planejamento de viagens.',
     features: [
       'Peças ilimitadas com recorte automático',
+      'Looks diários e estúdio ilimitados',
       '30 provadores virtuais HD/mês',
       'Motor de mala cápsula inteligente',
-      'Análise de custo por uso (CPW)',
     ],
     highlighted: true,
   },
@@ -45,9 +50,31 @@ const PLANS: {
 ];
 
 export function PlansModal() {
-  const { isPlansModalOpen, setPlansModalOpen, user, selectPlan } = useApp();
+  const {
+    isPlansModalOpen,
+    setPlansModalOpen,
+    user,
+    selectPlan,
+    planLimitReason,
+    clearPlanLimitReason,
+  } = useApp();
+  const [loadingPlan, setLoadingPlan] = useState<SubscriptionPlan | null>(null);
 
-  if (!isPlansModalOpen) return null;
+  if (!isPlansModalOpen || !user) return null;
+
+  const handleClose = () => {
+    clearPlanLimitReason();
+    setPlansModalOpen(false);
+  };
+
+  const handleSelect = async (planId: SubscriptionPlan) => {
+    setLoadingPlan(planId);
+    try {
+      await selectPlan(planId);
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/50 p-4 backdrop-blur-sm">
@@ -63,16 +90,24 @@ export function PlansModal() {
           </div>
           <button
             type="button"
-            onClick={() => setPlansModalOpen(false)}
+            onClick={handleClose}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-linen text-espresso/70 hover:text-espresso"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
+        {planLimitReason && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-terracotta/30 bg-terracotta/10 px-4 py-3 text-xs text-espresso">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+            <span>{planLimitReason}</span>
+          </div>
+        )}
+
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
           {PLANS.map((plan) => {
-            const isCurrent = user.plan === plan.id;
+            const isCurrent = user.planTier === plan.id;
+            const isBusy = loadingPlan === plan.id;
             return (
               <div
                 key={plan.id}
@@ -114,9 +149,9 @@ export function PlansModal() {
 
                 <button
                   type="button"
-                  disabled={isCurrent}
-                  onClick={() => selectPlan(plan.id)}
-                  className={`mt-6 w-full rounded-full py-2.5 text-xs font-semibold transition ${
+                  disabled={isCurrent || loadingPlan !== null}
+                  onClick={() => void handleSelect(plan.id)}
+                  className={`mt-6 flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold transition ${
                     isCurrent
                       ? 'cursor-default bg-champagne/30 text-current opacity-80'
                       : plan.highlighted
@@ -124,7 +159,16 @@ export function PlansModal() {
                       : 'bg-espresso text-ivory hover:bg-espresso/90'
                   }`}
                 >
-                  {isCurrent ? 'Plano atual' : `Selecionar ${plan.name}`}
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Ativando...</span>
+                    </>
+                  ) : isCurrent ? (
+                    'Plano atual'
+                  ) : (
+                    `Selecionar ${plan.name}`
+                  )}
                 </button>
               </div>
             );

@@ -1,8 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Sparkles, Upload, X } from 'lucide-react';
+import { Camera, Loader2, Sparkles, Upload, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_LABELS } from '../data/mockCatalog';
 import type { GarmentCategory, Season } from '../types';
+
+const DEFAULT_PLACEHOLDER =
+  'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80';
 
 export function QuickCaptureSheet() {
   const { isQuickCaptureOpen, setQuickCaptureOpen, addGarment } = useApp();
@@ -11,38 +14,54 @@ export function QuickCaptureSheet() {
   const [color, setColor] = useState('Off-white');
   const [brand, setBrand] = useState('');
   const [season, setSeason] = useState<Season>('all');
-  const [previewUrl, setPreviewUrl] = useState<string>(
-    'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80'
-  );
+  const [imageUrl, setImageUrl] = useState<string>(DEFAULT_PLACEHOLDER);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isQuickCaptureOpen) return null;
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const objectUrl = URL.createObjectURL(file);
-    setPreviewUrl(objectUrl);
     if (!name) {
       setName(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
     }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    addGarment({
-      name: name.trim() || 'Nova Peça Curada',
-      category,
-      color: color.trim() || 'Neutro',
-      colorHex: '#D8C3A5',
-      brand: brand.trim() || undefined,
-      season,
-      occasions: ['Casual', 'Trabalho'],
-      imageUrl: previewUrl,
-      favorite: false,
-    });
-    setName('');
-    setBrand('');
-    setQuickCaptureOpen(false);
+    setError(null);
+    setSubmitting(true);
+    try {
+      const ok = await addGarment({
+        name: name.trim() || 'Nova Peça Curada',
+        category,
+        color: color.trim() || 'Neutro',
+        colorHex: '#D8C3A5',
+        brand: brand.trim() || undefined,
+        season,
+        occasions: ['Casual', 'Trabalho'],
+        imageUrl: imageUrl.startsWith('data:') ? DEFAULT_PLACEHOLDER : imageUrl,
+        favorite: false,
+      });
+      if (ok) {
+        setName('');
+        setBrand('');
+        setImageUrl(DEFAULT_PLACEHOLDER);
+        setQuickCaptureOpen(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao salvar peça no closet.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -51,7 +70,7 @@ export function QuickCaptureSheet() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-terracotta">
-              Captura Rápida · IA
+              Captura Rápida · PostgreSQL
             </p>
             <h2 className="font-editorial text-2xl font-semibold text-espresso">
               Adicionar peça ao closet
@@ -69,17 +88,17 @@ export function QuickCaptureSheet() {
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <label className="flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-espresso/20 bg-linen/60 p-3 transition hover:border-espresso/45">
             <img
-              src={previewUrl}
+              src={imageUrl}
               alt="Pré-visualização"
               className="h-20 w-16 rounded-xl object-cover"
             />
             <div className="flex-1">
               <div className="flex items-center gap-1.5 text-sm font-medium text-espresso">
                 <Camera className="h-4 w-4 text-terracotta" />
-                <span>Enviar foto da peça</span>
+                <span>Selecionar foto da peça</span>
               </div>
               <p className="mt-0.5 text-xs text-espresso/60">
-                Remoção de fundo automática via <code className="font-mono">rembg</code> + tagging com Gemini.
+                Salva diretamente no seu acervo no servidor (ou use uma URL de imagem abaixo).
               </p>
             </div>
             <Upload className="h-4 w-4 text-espresso/50" />
@@ -162,12 +181,28 @@ export function QuickCaptureSheet() {
             </div>
           </div>
 
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso py-3 text-sm font-medium text-ivory transition hover:bg-espresso/90"
+            disabled={submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso py-3 text-sm font-medium text-ivory transition hover:bg-espresso/90 disabled:opacity-60"
           >
-            <Sparkles className="h-4 w-4 text-champagne" />
-            <span>Catalogar no Guarda-Roupa</span>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Salvando no closet...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4 text-champagne" />
+                <span>Catalogar no Guarda-Roupa</span>
+              </>
+            )}
           </button>
         </form>
       </div>
