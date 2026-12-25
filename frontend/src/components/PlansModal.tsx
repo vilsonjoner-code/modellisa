@@ -6,46 +6,60 @@ import type { SubscriptionPlan } from '../types';
 const PLANS: {
   id: SubscriptionPlan;
   name: string;
-  price: string;
+  capacity: string;
+  monthlyPrice: string;
+  annualPrice: string;
+  annualNote?: string;
   tagline: string;
   features: string[];
   highlighted?: boolean;
 }[] = [
   {
     id: 'free',
-    name: 'Essencial',
-    price: 'R$ 0/mês',
-    tagline: 'Para organizar o guarda-roupa cápsula inicial.',
+    name: 'ModeLLISA Grátis',
+    capacity: 'Até 10 peças',
+    monthlyPrice: 'R$ 0/mês',
+    annualPrice: 'R$ 0/mês',
+    tagline: 'Ideal para experimentar seu guarda-roupa cápsula inteligente.',
     features: [
-      'Até 10 peças catalogadas no closet',
+      'Até 10 peças cadastradas no armário',
       'Até 5 looks gerados por semana',
-      '3 provadores virtuais/mês',
+      'Cor de unha básica por look',
+      '1 prova virtual de boas-vindas',
+      'Modo Mala bloqueado',
     ],
   },
   {
-    id: 'atelier',
-    name: 'Atelier',
-    price: 'R$ 39/mês',
-    tagline: 'Curadoria completa com IA e planejamento de viagens.',
+    id: 'style',
+    name: 'ModeLLISA Estilo',
+    capacity: 'Até 100 peças',
+    monthlyPrice: 'R$ 19,90/mês',
+    annualPrice: 'R$ 14,90/mês',
+    annualNote: 'no plano anual',
+    tagline: 'Curadoria completa de estilo, beleza e viagens para o seu closet.',
     features: [
-      'Peças ilimitadas com recorte automático',
-      'Looks diários e estúdio ilimitados',
-      '30 provadores virtuais HD/mês',
-      'Motor de mala cápsula inteligente',
+      'Até 100 peças cadastradas no armário',
+      'Looks e estúdio ilimitados',
+      'Sugestão completa de acessórios, unhas (#HEX, acabamento e formato) e penteado/corte',
+      'Modo Mala de Viagem Inteligente liberado (clima + checklist exportável)',
+      'Provador virtual incluso para os looks do armário',
+    ],
+  },
+  {
+    id: 'tryon',
+    name: 'ModeLLISA Provador',
+    capacity: 'Peças ilimitadas',
+    monthlyPrice: 'R$ 39,90/mês',
+    annualPrice: 'R$ 29,90/mês',
+    annualNote: 'no plano anual',
+    tagline: 'Experiência completa sem limites de acervo e provador ilimitado.',
+    features: [
+      'Peças ilimitadas no guarda-roupa',
+      'Tudo do plano ModeLLISA Estilo',
+      'Provador Virtual ilimitado (uso justo com cache SHA-256)',
+      'Simulação visual de penteados e cortes',
     ],
     highlighted: true,
-  },
-  {
-    id: 'maison',
-    name: 'Maison',
-    price: 'R$ 89/mês',
-    tagline: 'Para stylists e amantes de moda editorial.',
-    features: [
-      '120 provadores virtuais/mês',
-      'Múltiplos perfis e clientes',
-      'Exportação de lookbooks em alta resolução',
-      'Prioridade no processamento Gemini Vision',
-    ],
   },
 ];
 
@@ -58,6 +72,7 @@ export function PlansModal() {
     planLimitReason,
     clearPlanLimitReason,
   } = useApp();
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [loadingPlan, setLoadingPlan] = useState<SubscriptionPlan | null>(null);
 
   if (!isPlansModalOpen || !user) return null;
@@ -78,14 +93,14 @@ export function PlansModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/50 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-ivory p-6 shadow-2xl sm:p-8">
+      <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-ivory p-6 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-terracotta">
-              <Crown className="h-3.5 w-3.5" /> Assinatura ModeLLISA
+              <Crown className="h-3.5 w-3.5" /> Planos ModeLLISA
             </p>
             <h2 className="mt-1 font-editorial text-3xl font-semibold text-espresso">
-              Escolha o seu plano de estilo
+              Escolha o plano pelo tamanho do seu closet
             </h2>
           </div>
           <button
@@ -95,6 +110,36 @@ export function PlansModal() {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-full bg-linen p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setBillingCycle('monthly')}
+              className={`rounded-full px-4 py-1.5 transition ${
+                billingCycle === 'monthly'
+                  ? 'bg-espresso text-ivory'
+                  : 'text-espresso/65 hover:text-espresso'
+              }`}
+            >
+              Mensal
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingCycle('annual')}
+              className={`rounded-full px-4 py-1.5 transition ${
+                billingCycle === 'annual'
+                  ? 'bg-espresso text-ivory'
+                  : 'text-espresso/65 hover:text-espresso'
+              }`}
+            >
+              Anual · Economize 25%
+            </button>
+          </div>
+          <p className="text-xs text-espresso/55">
+            Sem contagem de créditos — apenas o limite de peças do seu armário.
+          </p>
         </div>
 
         {planLimitReason && (
@@ -108,6 +153,9 @@ export function PlansModal() {
           {PLANS.map((plan) => {
             const isCurrent = user.planTier === plan.id;
             const isBusy = loadingPlan === plan.id;
+            const displayedPrice =
+              billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+
             return (
               <div
                 key={plan.id}
@@ -117,17 +165,48 @@ export function PlansModal() {
                     : 'border-espresso/15 bg-white text-espresso'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-editorial text-2xl font-semibold">{plan.name}</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      plan.highlighted
+                        ? 'bg-ivory/15 text-champagne'
+                        : 'bg-linen text-terracotta'
+                    }`}
+                  >
+                    {plan.capacity}
+                  </span>
                   {plan.highlighted && (
-                    <span className="rounded-full bg-champagne px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-espresso">
-                      Popular
+                    <span className="rounded-full bg-champagne px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-espresso">
+                      POPULAR
                     </span>
                   )}
                 </div>
-                <p className="mt-2 text-2xl font-semibold">{plan.price}</p>
+
+                <h3 className="mt-3 font-editorial text-2xl font-semibold">{plan.name}</h3>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <p className="text-2xl font-semibold">{displayedPrice}</p>
+                  {billingCycle === 'annual' && plan.annualNote && (
+                    <span
+                      className={`text-[11px] ${
+                        plan.highlighted ? 'text-ivory/70' : 'text-espresso/55'
+                      }`}
+                    >
+                      {plan.annualNote}
+                    </span>
+                  )}
+                </div>
+                {billingCycle === 'monthly' && plan.annualNote && (
+                  <p
+                    className={`mt-0.5 text-[11px] ${
+                      plan.highlighted ? 'text-champagne' : 'text-terracotta'
+                    }`}
+                  >
+                    ou {plan.annualPrice} {plan.annualNote}
+                  </p>
+                )}
+
                 <p
-                  className={`mt-1 text-xs ${
+                  className={`mt-2 text-xs ${
                     plan.highlighted ? 'text-ivory/75' : 'text-espresso/60'
                   }`}
                 >
@@ -167,7 +246,7 @@ export function PlansModal() {
                   ) : isCurrent ? (
                     'Plano atual'
                   ) : (
-                    `Selecionar ${plan.name}`
+                    `Escolher ${plan.name.replace('ModeLLISA ', '')}`
                   )}
                 </button>
               </div>

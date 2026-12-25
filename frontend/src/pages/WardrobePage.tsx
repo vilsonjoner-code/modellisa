@@ -22,7 +22,12 @@ export function WardrobePage() {
     });
   }, [garments, query, category]);
 
-  const isFreePlan = user?.planTier === 'free';
+  const planCounterLabel =
+    user?.planTier === 'free'
+      ? `${garments.length}/10 peças (ModeLLISA Grátis)`
+      : user?.planTier === 'style'
+      ? `${garments.length}/100 peças (ModeLLISA Estilo)`
+      : `${garments.length} peças • Ilimitado (ModeLLISA Provador)`;
 
   return (
     <div className="space-y-6">
@@ -34,10 +39,7 @@ export function WardrobePage() {
           <h1 className="mt-1 font-editorial text-3xl font-semibold text-espresso sm:text-4xl">
             Meu Guarda-Roupa
           </h1>
-          <p className="mt-1 text-sm text-espresso/60">
-            {garments.length} {garments.length === 1 ? 'peça catalogada' : 'peças catalogadas'}
-            {isFreePlan ? ' (limite do plano gratuito: 10 peças)' : ' · peças ilimitadas'}.
-          </p>
+          <p className="mt-1 text-sm text-espresso/60">{planCounterLabel}</p>
         </div>
 
         <button

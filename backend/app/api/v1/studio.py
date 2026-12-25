@@ -44,8 +44,8 @@ async def _enforce_weekly_outfit_limit(user_id: str, db: AsyncSession) -> User:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
-                    f"Limite semanal do plano gratuito atingido ({FREE_PLAN_MAX_WEEKLY_OUTFITS} looks/semana). "
-                    "Faça upgrade para o plano Atelier para gerar looks ilimitados."
+                    f"Limite semanal do plano Grátis atingido ({FREE_PLAN_MAX_WEEKLY_OUTFITS} looks/semana). "
+                    "Faça upgrade para o ModeLLISA Estilo ou Provador para looks ilimitados."
                 ),
             )
     return user

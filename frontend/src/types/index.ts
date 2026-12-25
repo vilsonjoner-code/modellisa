@@ -11,7 +11,7 @@ export type GarmentCategory =
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'all';
 
-export type SubscriptionPlan = 'free' | 'atelier' | 'maison';
+export type SubscriptionPlan = 'free' | 'style' | 'tryon';
 
 export type SegmentType = 'feminino' | 'masculino' | 'sem_genero';
 
@@ -122,6 +122,5 @@ export interface UserProfile {
   measurements: BodyMeasurements;
   plan: SubscriptionPlan;
   planTier: SubscriptionPlan;
-  tryOnCreditsRemaining: number;
   onboardingCompleted: boolean;
 }

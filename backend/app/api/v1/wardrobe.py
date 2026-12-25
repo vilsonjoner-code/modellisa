@@ -14,6 +14,7 @@ from app.services.vision_service import vision_service
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 
 FREE_PLAN_MAX_ITEMS = 10
+STYLE_PLAN_MAX_ITEMS = 100
 
 
 async def _enforce_wardrobe_limit(user_id: str, db: AsyncSession) -> None:
@@ -23,18 +24,32 @@ async def _enforce_wardrobe_limit(user_id: str, db: AsyncSession) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuário não encontrado.",
         )
-    if user.plan_tier == "free":
-        current_count = await db.scalar(
-            select(func.count(Garment.id)).where(Garment.user_id == user_id)
+
+    tier = user.plan_tier
+    if tier == "tryon":
+        return
+
+    current_count = (
+        await db.scalar(select(func.count(Garment.id)).where(Garment.user_id == user_id))
+    ) or 0
+
+    if tier == "free" and current_count >= FREE_PLAN_MAX_ITEMS:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                "Limite de 10 peças do plano Grátis atingido. "
+                "Faça upgrade para o ModeLLISA Estilo (até 100 peças) ou Provador (peças ilimitadas)."
+            ),
         )
-        if (current_count or 0) >= FREE_PLAN_MAX_ITEMS:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=(
-                    f"Limite do plano gratuito atingido ({FREE_PLAN_MAX_ITEMS} peças). "
-                    "Faça upgrade para o plano Atelier para catalogar peças ilimitadas."
-                ),
-            )
+
+    if tier == "style" and current_count >= STYLE_PLAN_MAX_ITEMS:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                "Limite de 100 peças do plano Estilo atingido. "
+                "Faça upgrade para o ModeLLISA Provador para peças ilimitadas."
+            ),
+        )
 
 
 @router.get("/items", response_model=list[GarmentResponse])

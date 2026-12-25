@@ -1,4 +1,5 @@
 import base64
+import hashlib
 
 from google import genai
 
@@ -8,15 +9,32 @@ from app.services.r2_service import r2_service
 
 
 class TryOnService:
-    """Generates virtual try-on editorial previews using Gemini image generation."""
+    """Generates virtual try-on editorial previews using Gemini with SHA-256 deduplication cache."""
+
+    def __init__(self) -> None:
+        self._cache: dict[str, TryOnResponse] = {}
+
+    def _cache_key(self, garment_names: list[str], pose_prompt: str | None) -> str:
+        canonical = "|".join(sorted(name.strip().lower() for name in garment_names))
+        pose = (pose_prompt or "").strip().lower()
+        return hashlib.sha256(f"{canonical}::{pose}".encode("utf-8")).hexdigest()
 
     def generate_tryon(
         self,
         garment_names: list[str],
         pose_prompt: str | None = None,
     ) -> TryOnResponse:
-        if not settings.gemini_api_key:
+        key = self._cache_key(garment_names, pose_prompt)
+        if key in self._cache:
+            cached = self._cache[key]
             return TryOnResponse(
+                preview_url=cached.preview_url,
+                notes=f"{cached.notes} (cache SHA-256)",
+                model_used=cached.model_used,
+            )
+
+        if not settings.gemini_api_key:
+            result = TryOnResponse(
                 preview_url="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=80",
                 notes=(
                     "Modo demonstração ativo (defina GEMINI_API_KEY no .env para renderização ao vivo "
@@ -24,6 +42,8 @@ class TryOnService:
                 ),
                 model_used="demo-fallback",
             )
+            self._cache[key] = result
+            return result
 
         client = genai.Client(api_key=settings.gemini_api_key)
         pieces = ", ".join(garment_names)
@@ -48,11 +68,13 @@ class TryOnService:
                 extension="png",
                 content_type="image/png",
             )
-            return TryOnResponse(
+            result = TryOnResponse(
                 preview_url=url,
                 notes="Prévia gerada com sucesso pelo Estúdio ModeLLISA.",
                 model_used=settings.gemini_image_model,
             )
+            self._cache[key] = result
+            return result
 
         return TryOnResponse(
             preview_url="",

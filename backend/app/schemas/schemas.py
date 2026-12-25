@@ -7,7 +7,7 @@ GarmentCategory = Literal[
     "top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory"
 ]
 Season = Literal["spring", "summer", "autumn", "winter", "all"]
-PlanType = Literal["free", "atelier", "maison"]
+PlanType = Literal["free", "style", "tryon"]
 SegmentType = Literal["feminino", "masculino", "sem_genero"]
 NeutralityType = Literal["neutro", "colorido", "estampado"]
 MetalToneType = Literal["dourado", "prata", "rose", "nenhum"]
@@ -60,7 +60,6 @@ class UserResponse(BaseModel):
     hips_cm: float | None = None
     plan: str = "free"
     plan_tier: str = "free"
-    tryon_credits: int = 3
 
 
 class TokenResponse(BaseModel):
@@ -207,7 +206,7 @@ class TripPlanResponse(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    plan: Literal["atelier", "maison"]
+    plan: Literal["style", "tryon"]
 
 
 class CheckoutResponse(BaseModel):

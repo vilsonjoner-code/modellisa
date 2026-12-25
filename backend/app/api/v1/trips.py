@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user_id
-from app.models.models import Garment, Trip
+from app.models.models import Garment, Trip, User
 from app.schemas.schemas import PackingItemSchema, TripPlanRequest, TripPlanResponse
 from app.services.packing_engine import packing_engine
 from app.services.weather_service import weather_service
@@ -43,6 +43,16 @@ async def create_trip_plan(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> TripPlanResponse:
+    user = await db.get(User, user_id)
+    if user and user.plan_tier == "free":
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                "O Modo Mala de Viagem Inteligente está disponível a partir do plano ModeLLISA Estilo. "
+                "Faça upgrade para desbloquear."
+            ),
+        )
+
     weather = await weather_service.get_weather(payload.destination)
     garments = (await db.scalars(select(Garment).where(Garment.user_id == user_id))).all()
 

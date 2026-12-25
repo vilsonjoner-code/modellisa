@@ -43,7 +43,6 @@ interface RawUser {
   hips_cm?: number | null;
   plan?: string;
   plan_tier?: string;
-  tryon_credits?: number;
 }
 
 interface RawGarment {
@@ -117,8 +116,14 @@ interface RawTrip {
 
 const DEFAULT_PALETTE = ['#FAF8F5', '#171513', '#C6A477', '#72806E', '#9E6240'];
 
+function normalizePlan(raw?: string): SubscriptionPlan {
+  if (raw === 'style' || raw === 'atelier') return 'style';
+  if (raw === 'tryon' || raw === 'maison') return 'tryon';
+  return 'free';
+}
+
 function mapUser(raw: RawUser): UserProfile {
-  const plan = (raw.plan_tier || raw.plan || 'free') as SubscriptionPlan;
+  const plan = normalizePlan(raw.plan_tier || raw.plan);
   return {
     id: raw.id,
     name: raw.name,
@@ -137,7 +142,6 @@ function mapUser(raw: RawUser): UserProfile {
     },
     plan,
     planTier: plan,
-    tryOnCreditsRemaining: raw.tryon_credits ?? 3,
     onboardingCompleted: Boolean(raw.onboarding_completed),
   };
 }
@@ -478,7 +482,7 @@ export const api = {
   },
 
   async createCheckoutSession(
-    plan: 'atelier' | 'maison'
+    plan: 'style' | 'tryon'
   ): Promise<{ checkout_url: string; plan: string; mode: 'stripe' | 'demo' }> {
     return request('/billing/checkout', {
       method: 'POST',

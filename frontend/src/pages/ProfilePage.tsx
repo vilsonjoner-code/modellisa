@@ -7,6 +7,12 @@ const SEGMENT_LABELS: Record<string, string> = {
   sem_genero: 'Sem gênero',
 };
 
+const PLAN_LABELS: Record<string, string> = {
+  free: 'ModeLLISA Grátis',
+  style: 'ModeLLISA Estilo',
+  tryon: 'ModeLLISA Provador',
+};
+
 export function ProfilePage() {
   const { user, garments, outfits, setPlansModalOpen, updateUser, logout } = useApp();
   if (!user) return null;
@@ -52,7 +58,7 @@ export function ProfilePage() {
               className="inline-flex items-center justify-center gap-2 rounded-full bg-espresso px-5 py-2.5 text-xs font-semibold text-ivory transition hover:bg-espresso/90"
             >
               <Crown className="h-4 w-4 text-champagne" />
-              <span className="capitalize">Plano {user.planTier}</span>
+              <span>{PLAN_LABELS[user.planTier] || user.planTier}</span>
             </button>
 
             <button

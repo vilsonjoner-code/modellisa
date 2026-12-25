@@ -36,7 +36,6 @@ export const INITIAL_USER: UserProfile = {
   },
   plan: 'free',
   planTier: 'free',
-  tryOnCreditsRemaining: 3,
   onboardingCompleted: false,
 };
 

@@ -35,9 +35,8 @@ class User(Base):
     waist_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
     hips_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    # Subscription
+    # Subscription (free | style | tryon)
     plan: Mapped[str] = mapped_column(String(32), default="free")
-    tryon_credits: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     garments: Mapped[list["Garment"]] = relationship(
@@ -52,7 +51,8 @@ class User(Base):
 
     @property
     def plan_tier(self) -> str:
-        return self.plan
+        legacy_map = {"atelier": "style", "maison": "tryon"}
+        return legacy_map.get(self.plan, self.plan or "free")
 
 
 class Garment(Base):

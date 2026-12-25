@@ -10,9 +10,31 @@ from app.schemas.schemas import CheckoutRequest, CheckoutResponse
 router = APIRouter(prefix="/billing", tags=["billing"])
 
 PLANS_CATALOG = {
-    "free": {"name": "Essencial", "price_brl": 0, "tryon_credits": 3},
-    "atelier": {"name": "Atelier", "price_brl": 39, "tryon_credits": 30},
-    "maison": {"name": "Maison", "price_brl": 89, "tryon_credits": 120},
+    "free": {
+        "name": "ModeLLISA Grátis",
+        "price_monthly_brl": 0,
+        "price_annual_brl": 0,
+        "max_items": 10,
+        "weekly_outfits_limit": 5,
+        "travel_mode": False,
+    },
+    "style": {
+        "name": "ModeLLISA Estilo",
+        "price_monthly_brl": 19.90,
+        "price_annual_brl": 14.90,
+        "max_items": 100,
+        "weekly_outfits_limit": None,
+        "travel_mode": True,
+    },
+    "tryon": {
+        "name": "ModeLLISA Provador",
+        "price_monthly_brl": 39.90,
+        "price_annual_brl": 29.90,
+        "max_items": None,
+        "weekly_outfits_limit": None,
+        "travel_mode": True,
+        "popular": True,
+    },
 }
 
 
@@ -32,9 +54,7 @@ async def create_checkout_session(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
 
     if not settings.stripe_secret_key:
-        # Demo/sandbox mode: immediately upgrade the user's plan in PostgreSQL
         user.plan = payload.plan
-        user.tryon_credits = PLANS_CATALOG[payload.plan]["tryon_credits"]
         await db.commit()
         return CheckoutResponse(
             checkout_url=f"{settings.frontend_url}/?plan={payload.plan}&checkout=demo&uid={user_id}",

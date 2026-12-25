@@ -48,7 +48,6 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         hashed_password=get_password_hash(payload.password),
         city=payload.city.strip() or "São Paulo, BR",
         plan="free",
-        tryon_credits=3,
         onboarding_completed=False,
     )
     db.add(user)

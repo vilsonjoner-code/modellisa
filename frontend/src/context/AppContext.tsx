@@ -69,6 +69,7 @@ interface AppContextValue {
   setQuickCaptureOpen: (open: boolean) => void;
   isPlansModalOpen: boolean;
   setPlansModalOpen: (open: boolean) => void;
+  openPlansWithReason: (reason?: string) => void;
   planLimitReason: string | null;
   clearPlanLimitReason: () => void;
   selectPlan: (plan: SubscriptionPlan) => Promise<void>;
@@ -309,10 +310,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       endDate: string;
       occasions: string[];
     }) => {
-      const created = await api.createTripPlan(payload);
-      setTrips((prev) => [created, ...prev]);
+      try {
+        const created = await api.createTripPlan(payload);
+        setTrips((prev) => [created, ...prev]);
+      } catch (err) {
+        if (handlePaymentRequired(err)) {
+          return;
+        }
+        throw err;
+      }
     },
-    []
+    [handlePaymentRequired]
   );
 
   const togglePackedItem = useCallback((tripId: string, garmentId: string) => {
@@ -344,6 +352,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearPlanLimitReason = useCallback(() => setPlanLimitReason(null), []);
 
+  const openPlansWithReason = useCallback((reason?: string) => {
+    if (reason) setPlanLimitReason(reason);
+    setPlansModalOpen(true);
+  }, []);
+
   const value = useMemo<AppContextValue>(
     () => ({
       activeTab,
@@ -373,6 +386,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setQuickCaptureOpen,
       isPlansModalOpen,
       setPlansModalOpen,
+      openPlansWithReason,
       planLimitReason,
       clearPlanLimitReason,
       selectPlan,
@@ -401,6 +415,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       togglePackedItem,
       isQuickCaptureOpen,
       isPlansModalOpen,
+      openPlansWithReason,
       planLimitReason,
       clearPlanLimitReason,
       selectPlan,
