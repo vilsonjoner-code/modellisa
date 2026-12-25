@@ -41,12 +41,17 @@ interface AppContextValue {
     city: string;
     segment: SegmentType;
     styleArchetypes: string[];
+    hairProfile?: string | null;
     measurements: BodyMeasurements;
   }) => Promise<void>;
   weather: WeatherSummary;
   garments: Garment[];
   refreshWardrobe: () => Promise<void>;
   addGarment: (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>) => Promise<boolean>;
+  uploadGarmentPhoto: (
+    file: File,
+    options?: { name?: string; brand?: string }
+  ) => Promise<Garment | null>;
   toggleFavoriteGarment: (id: string) => Promise<void>;
   removeGarment: (id: string) => Promise<void>;
   outfits: Outfit[];
@@ -172,6 +177,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       city: string;
       segment: SegmentType;
       styleArchetypes: string[];
+      hairProfile?: string | null;
       measurements: BodyMeasurements;
     }) => {
       await api.updateProfile({
@@ -179,6 +185,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         city: payload.city,
         segment: payload.segment,
         styleArchetypes: payload.styleArchetypes,
+        hairProfile: payload.hairProfile,
         onboardingCompleted: true,
       });
       const updated = await api.updateMeasurements(payload.measurements);
@@ -218,6 +225,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         if (handlePaymentRequired(err)) {
           return false;
+        }
+        throw err;
+      }
+    },
+    [handlePaymentRequired]
+  );
+
+  const uploadGarmentPhoto = useCallback(
+    async (
+      file: File,
+      options?: { name?: string; brand?: string }
+    ): Promise<Garment | null> => {
+      try {
+        const created = await api.uploadItem(file, options);
+        setGarments((prev) => [created, ...prev]);
+        return created;
+      } catch (err) {
+        if (handlePaymentRequired(err)) {
+          return null;
         }
         throw err;
       }
@@ -334,6 +360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       garments,
       refreshWardrobe,
       addGarment,
+      uploadGarmentPhoto,
       toggleFavoriteGarment,
       removeGarment,
       outfits,
@@ -363,6 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       garments,
       refreshWardrobe,
       addGarment,
+      uploadGarmentPhoto,
       toggleFavoriteGarment,
       removeGarment,
       outfits,

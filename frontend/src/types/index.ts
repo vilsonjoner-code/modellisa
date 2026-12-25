@@ -29,9 +29,13 @@ export interface Garment {
   category: GarmentCategory;
   color: string;
   colorHex: string;
+  neutrality?: string;
   brand?: string;
   fabric?: string;
   season: Season;
+  idealTempMinC?: number | null;
+  idealTempMaxC?: number | null;
+  metalTone?: string | null;
   occasions: string[];
   imageUrl: string;
   cutoutUrl?: string;
@@ -50,6 +54,19 @@ export interface FlatLayPlacement {
   zIndex: number;
 }
 
+export interface NailSuggestion {
+  colorName: string;
+  colorHex: string;
+  note: string;
+}
+
+export interface FinishingTouch {
+  proportionTip: string;
+  accessories: string;
+  nails: NailSuggestion;
+  hairstyle?: string | null;
+}
+
 export interface Outfit {
   id: string;
   title: string;
@@ -57,6 +74,7 @@ export interface Outfit {
   weatherFit: string;
   rationale: string;
   garmentIds: string[];
+  finishingTouch?: FinishingTouch | null;
   placements?: FlatLayPlacement[];
   tryOnImageUrl?: string;
   createdAt: string;
@@ -99,6 +117,7 @@ export interface UserProfile {
   city: string;
   segment: SegmentType;
   styleArchetypes: string[];
+  hairProfile?: string | null;
   colorPalette: string[];
   measurements: BodyMeasurements;
   plan: SubscriptionPlan;

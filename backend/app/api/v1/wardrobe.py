@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,6 +72,7 @@ async def create_garment(
 async def upload_and_catalog_garment(
     file: UploadFile = File(...),
     name: str | None = Form(default=None),
+    brand: str | None = Form(default=None),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> GarmentResponse:
@@ -80,30 +83,44 @@ async def upload_and_catalog_garment(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Arquivo vazio.")
 
     mime_type = file.content_type or "image/jpeg"
-    ext = mime_type.split("/")[-1] if "/" in mime_type else "jpg"
+    fallback_name = (name or "").strip() or (file.filename or "Peça Catalogada").rsplit(".", 1)[0]
 
-    original_url = r2_service.upload_bytes(
-        raw_bytes, folder="originals", extension=ext, content_type=mime_type
+    # Run CPU-bound rembg + Gemini Vision concurrently in worker threads
+    (cutout_bytes, cutout_mime), tags = await asyncio.gather(
+        asyncio.to_thread(vision_service.remove_background_and_center, raw_bytes),
+        asyncio.to_thread(vision_service.analyze_garment, raw_bytes, mime_type, fallback_name),
     )
-    cutout_bytes = vision_service.remove_background(raw_bytes)
+
+    cutout_ext = "webp" if "webp" in cutout_mime else "png"
     cutout_url = r2_service.upload_bytes(
-        cutout_bytes, folder="cutouts", extension="png", content_type="image/png"
+        cutout_bytes,
+        folder="cutouts",
+        extension=cutout_ext,
+        content_type=cutout_mime,
     )
 
-    tags = vision_service.analyze_garment(
-        raw_bytes,
-        mime_type=mime_type,
-        fallback_name=name or (file.filename or "Peça Catalogada"),
-    )
+    # Store original in R2 when configured; otherwise reuse compact cutout Data URI
+    if r2_service.configured:
+        orig_ext = mime_type.split("/")[-1] if "/" in mime_type else "jpg"
+        original_url = r2_service.upload_bytes(
+            raw_bytes, folder="originals", extension=orig_ext, content_type=mime_type
+        )
+    else:
+        original_url = cutout_url
 
     garment = Garment(
         user_id=user_id,
-        name=name or tags.name,
+        name=(name or "").strip() or tags.name,
         category=tags.category,
         color=tags.color,
         color_hex=tags.color_hex,
+        neutrality=tags.neutrality,
+        brand=(brand or "").strip() or None,
         fabric=tags.fabric,
         season=tags.season,
+        ideal_temp_min_c=tags.ideal_temp_min_c,
+        ideal_temp_max_c=tags.ideal_temp_max_c,
+        metal_tone=tags.metal_tone,
         occasions=tags.occasions or ["Casual"],
         image_url=original_url,
         cutout_url=cutout_url,

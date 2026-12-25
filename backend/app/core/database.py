@@ -31,14 +31,20 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 
-_POSTGRES_USER_COLUMNS = [
-    ("segment", "VARCHAR(32) DEFAULT 'feminino'"),
-    ("onboarding_completed", "BOOLEAN DEFAULT FALSE"),
-    ("height_cm", "DOUBLE PRECISION"),
-    ("weight_kg", "DOUBLE PRECISION"),
-    ("bust_cm", "DOUBLE PRECISION"),
-    ("waist_cm", "DOUBLE PRECISION"),
-    ("hips_cm", "DOUBLE PRECISION"),
+_POSTGRES_MIGRATIONS: list[tuple[str, str, str]] = [
+    ("users", "segment", "VARCHAR(32) DEFAULT 'feminino'"),
+    ("users", "onboarding_completed", "BOOLEAN DEFAULT FALSE"),
+    ("users", "height_cm", "DOUBLE PRECISION"),
+    ("users", "weight_kg", "DOUBLE PRECISION"),
+    ("users", "bust_cm", "DOUBLE PRECISION"),
+    ("users", "waist_cm", "DOUBLE PRECISION"),
+    ("users", "hips_cm", "DOUBLE PRECISION"),
+    ("users", "hair_profile", "VARCHAR(160)"),
+    ("garments", "neutrality", "VARCHAR(32) DEFAULT 'neutro'"),
+    ("garments", "ideal_temp_min_c", "INTEGER"),
+    ("garments", "ideal_temp_max_c", "INTEGER"),
+    ("garments", "metal_tone", "VARCHAR(32)"),
+    ("outfits", "finishing_touch", "JSON"),
 ]
 
 
@@ -46,9 +52,8 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-        # Idempotent schema evolution for existing Postgres tables
         if conn.dialect.name == "postgresql":
-            for col_name, col_def in _POSTGRES_USER_COLUMNS:
+            for table, col_name, col_def in _POSTGRES_MIGRATIONS:
                 await conn.execute(
-                    text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+                    text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
                 )

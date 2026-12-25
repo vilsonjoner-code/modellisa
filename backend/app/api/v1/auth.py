@@ -98,6 +98,8 @@ async def update_profile(
         user.segment = payload.segment
     if payload.style_archetypes is not None:
         user.style_archetypes = payload.style_archetypes
+    if payload.hair_profile is not None:
+        user.hair_profile = payload.hair_profile.strip() or None
     if payload.onboarding_completed is not None:
         user.onboarding_completed = payload.onboarding_completed
 

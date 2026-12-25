@@ -9,6 +9,8 @@ GarmentCategory = Literal[
 Season = Literal["spring", "summer", "autumn", "winter", "all"]
 PlanType = Literal["free", "atelier", "maison"]
 SegmentType = Literal["feminino", "masculino", "sem_genero"]
+NeutralityType = Literal["neutro", "colorido", "estampado"]
+MetalToneType = Literal["dourado", "prata", "rose", "nenhum"]
 
 
 class RegisterRequest(BaseModel):
@@ -28,6 +30,7 @@ class ProfileUpdateRequest(BaseModel):
     city: str | None = Field(default=None, max_length=120)
     segment: SegmentType | None = None
     style_archetypes: list[str] | None = None
+    hair_profile: str | None = Field(default=None, max_length=160)
     onboarding_completed: bool | None = None
 
 
@@ -48,6 +51,7 @@ class UserResponse(BaseModel):
     city: str
     segment: str = "feminino"
     style_archetypes: list[str] = Field(default_factory=list)
+    hair_profile: str | None = None
     onboarding_completed: bool = False
     height_cm: float | None = None
     weight_kg: float | None = None
@@ -70,9 +74,13 @@ class GarmentCreate(BaseModel):
     category: GarmentCategory = "top"
     color: str = "Neutro"
     color_hex: str = "#D8C3A5"
+    neutrality: str = "neutro"
     brand: str | None = None
     fabric: str | None = None
     season: Season = "all"
+    ideal_temp_min_c: int | None = None
+    ideal_temp_max_c: int | None = None
+    metal_tone: str | None = None
     occasions: list[str] = Field(default_factory=lambda: ["Casual"])
     image_url: str = (
         "https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80"
@@ -96,8 +104,12 @@ class VisionTaggingResult(BaseModel):
     category: GarmentCategory
     color: str
     color_hex: str
+    neutrality: NeutralityType = "neutro"
     fabric: str | None = None
     season: Season = "all"
+    ideal_temp_min_c: int = 16
+    ideal_temp_max_c: int = 28
+    metal_tone: MetalToneType = "nenhum"
     occasions: list[str] = Field(default_factory=list)
 
 
@@ -113,6 +125,19 @@ class WeatherResponse(BaseModel):
     advice: str
 
 
+class NailSuggestion(BaseModel):
+    color_name: str
+    color_hex: str
+    note: str
+
+
+class FinishingTouchSchema(BaseModel):
+    proportion_tip: str
+    accessories: str
+    nails: NailSuggestion
+    hairstyle: str | None = None
+
+
 class OutfitRecommendRequest(BaseModel):
     occasion: str = "Trabalho"
     city: str = "São Paulo"
@@ -125,6 +150,7 @@ class OutfitCreateRequest(BaseModel):
     weather_fit: str = "Personalizado no Estúdio"
     rationale: str = ""
     garment_ids: list[str] = Field(default_factory=list)
+    finishing_touch: FinishingTouchSchema | None = None
     saved: bool = True
 
 
@@ -137,6 +163,7 @@ class OutfitResponse(BaseModel):
     weather_fit: str
     rationale: str
     garment_ids: list[str]
+    finishing_touch: FinishingTouchSchema | None = None
     tryon_image_url: str | None = None
     saved: bool = True
     created_at: datetime

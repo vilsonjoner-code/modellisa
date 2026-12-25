@@ -1,4 +1,4 @@
-from pathlib import Path
+import base64
 from uuid import uuid4
 
 import boto3
@@ -6,11 +6,9 @@ from botocore.client import Config
 
 from app.core.config import settings
 
-LOCAL_UPLOAD_DIR = Path("uploads")
-
 
 class R2Service:
-    """Uploads garment originals and cutouts to Cloudflare R2 (or local storage in dev)."""
+    """Uploads garment images to Cloudflare R2, or returns a persistent Data URI when R2 is unset."""
 
     def __init__(self) -> None:
         self.configured = bool(
@@ -33,8 +31,8 @@ class R2Service:
         self,
         data: bytes,
         folder: str = "garments",
-        extension: str = "png",
-        content_type: str = "image/png",
+        extension: str = "webp",
+        content_type: str = "image/webp",
     ) -> str:
         key = f"{folder}/{uuid4().hex}.{extension.lstrip('.')}"
 
@@ -48,10 +46,9 @@ class R2Service:
             base = (settings.r2_public_base_url or "").rstrip("/")
             return f"{base}/{key}" if base else key
 
-        target_path = LOCAL_UPLOAD_DIR / key
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        target_path.write_bytes(data)
-        return f"/uploads/{key}"
+        # Persistent fallback when Cloudflare R2 is not yet configured
+        encoded = base64.b64encode(data).decode("ascii")
+        return f"data:{content_type};base64,{encoded}"
 
 
 r2_service = R2Service()

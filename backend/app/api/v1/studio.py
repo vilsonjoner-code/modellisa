@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/studio", tags=["studio"])
 FREE_PLAN_MAX_WEEKLY_OUTFITS = 5
 
 
-async def _enforce_weekly_outfit_limit(user_id: str, db: AsyncSession) -> None:
+async def _enforce_weekly_outfit_limit(user_id: str, db: AsyncSession) -> User:
     user = await db.get(User, user_id)
     if not user:
         raise HTTPException(
@@ -47,6 +48,7 @@ async def _enforce_weekly_outfit_limit(user_id: str, db: AsyncSession) -> None:
                     "Faça upgrade para o plano Atelier para gerar looks ilimitados."
                 ),
             )
+    return user
 
 
 @router.get("/weather", response_model=WeatherResponse)
@@ -75,7 +77,8 @@ async def create_outfit(
 ) -> OutfitResponse:
     await _enforce_weekly_outfit_limit(user_id, db)
 
-    outfit = Outfit(user_id=user_id, **payload.model_dump())
+    data = payload.model_dump()
+    outfit = Outfit(user_id=user_id, **data)
     db.add(outfit)
     await db.commit()
     await db.refresh(outfit)
@@ -88,9 +91,8 @@ async def recommend_outfit(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> OutfitResponse:
-    await _enforce_weekly_outfit_limit(user_id, db)
-
-    weather = await weather_service.get_weather(payload.city)
+    user = await _enforce_weekly_outfit_limit(user_id, db)
+    weather = await weather_service.get_weather(payload.city or user.city)
 
     stmt = select(Garment).where(Garment.user_id == user_id)
     if payload.garment_ids:
@@ -103,15 +105,33 @@ async def recommend_outfit(
             "name": g.name,
             "category": g.category,
             "color": g.color,
+            "neutrality": g.neutrality,
             "season": g.season,
+            "ideal_temp_min_c": g.ideal_temp_min_c,
+            "ideal_temp_max_c": g.ideal_temp_max_c,
+            "metal_tone": g.metal_tone,
         }
         for g in rows
     ]
 
-    generated = styling_service.recommend_outfit(
-        garments=garment_dicts,
-        occasion=payload.occasion,
-        weather=weather,
+    user_profile = {
+        "segment": user.segment,
+        "style_archetypes": user.style_archetypes,
+        "hair_profile": user.hair_profile,
+        "height_cm": user.height_cm,
+        "weight_kg": user.weight_kg,
+        "bust_cm": user.bust_cm,
+        "waist_cm": user.waist_cm,
+        "hips_cm": user.hips_cm,
+        "plan_tier": user.plan_tier,
+    }
+
+    generated = await asyncio.to_thread(
+        styling_service.recommend_outfit,
+        garment_dicts,
+        payload.occasion,
+        weather,
+        user_profile,
     )
 
     outfit = Outfit(
@@ -121,6 +141,7 @@ async def recommend_outfit(
         weather_fit=f"{weather.temperature_c:.0f}°C · {weather.condition}",
         rationale=generated.rationale,
         garment_ids=generated.garment_ids,
+        finishing_touch=generated.finishing_touch.model_dump(),
         saved=True,
     )
     db.add(outfit)
@@ -141,4 +162,8 @@ async def virtual_tryon(
     )
     rows = (await db.scalars(stmt)).all()
     names = [g.name for g in rows] or payload.garment_ids
-    return tryon_service.generate_tryon(garment_names=names, pose_prompt=payload.pose_prompt)
+    return await asyncio.to_thread(
+        tryon_service.generate_tryon,
+        names,
+        payload.pose_prompt,
+    )

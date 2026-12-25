@@ -26,6 +26,7 @@ export function OnboardingPage() {
   const [selectedStyles, setSelectedStyles] = useState<string[]>(
     user?.styleArchetypes?.length ? user.styleArchetypes : ['Minimalista Urbano']
   );
+  const [hairProfile, setHairProfile] = useState(user?.hairProfile || '');
 
   const [heightCm, setHeightCm] = useState(
     user?.measurements.heightCm ? String(user.measurements.heightCm) : ''
@@ -62,6 +63,7 @@ export function OnboardingPage() {
         city: city.trim(),
         segment,
         styleArchetypes: selectedStyles,
+        hairProfile: hairProfile.trim() || null,
         measurements: {
           heightCm: parseOptionalNumber(heightCm),
           weightKg: parseOptionalNumber(weightKg),
@@ -166,6 +168,19 @@ export function OnboardingPage() {
                 );
               })}
             </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-espresso/70">
+              Perfil capilar (opcional — para sugestões de penteado no Toque Final)
+            </label>
+            <input
+              type="text"
+              value={hairProfile}
+              onChange={(e) => setHairProfile(e.target.value)}
+              placeholder="Ex.: Ondulado médio, castanho com luzes"
+              className="mt-1 w-full rounded-xl border border-espresso/15 bg-ivory/50 px-3.5 py-2.5 text-sm outline-none focus:border-terracotta"
+            />
           </div>
 
           <div className="rounded-2xl border border-espresso/10 bg-linen/50 p-4">

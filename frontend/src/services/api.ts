@@ -1,5 +1,6 @@
 import type {
   BodyMeasurements,
+  FinishingTouch,
   Garment,
   GarmentCategory,
   Outfit,
@@ -33,6 +34,7 @@ interface RawUser {
   city: string;
   segment?: string;
   style_archetypes?: string[];
+  hair_profile?: string | null;
   onboarding_completed?: boolean;
   height_cm?: number | null;
   weight_kg?: number | null;
@@ -50,9 +52,13 @@ interface RawGarment {
   category: GarmentCategory;
   color: string;
   color_hex: string;
+  neutrality?: string;
   brand?: string | null;
   fabric?: string | null;
   season: Season;
+  ideal_temp_min_c?: number | null;
+  ideal_temp_max_c?: number | null;
+  metal_tone?: string | null;
   occasions: string[];
   image_url: string;
   cutout_url?: string | null;
@@ -62,6 +68,17 @@ interface RawGarment {
   created_at: string;
 }
 
+interface RawFinishingTouch {
+  proportion_tip: string;
+  accessories: string;
+  nails: {
+    color_name: string;
+    color_hex: string;
+    note: string;
+  };
+  hairstyle?: string | null;
+}
+
 interface RawOutfit {
   id: string;
   title: string;
@@ -69,6 +86,7 @@ interface RawOutfit {
   weather_fit: string;
   rationale: string;
   garment_ids: string[];
+  finishing_touch?: RawFinishingTouch | null;
   tryon_image_url?: string | null;
   saved: boolean;
   created_at: string;
@@ -100,14 +118,15 @@ interface RawTrip {
 const DEFAULT_PALETTE = ['#FAF8F5', '#171513', '#C6A477', '#72806E', '#9E6240'];
 
 function mapUser(raw: RawUser): UserProfile {
-  const plan = ((raw.plan_tier || raw.plan || 'free') as SubscriptionPlan);
+  const plan = (raw.plan_tier || raw.plan || 'free') as SubscriptionPlan;
   return {
     id: raw.id,
     name: raw.name,
     email: raw.email,
     city: raw.city || 'São Paulo, BR',
-    segment: ((raw.segment || 'feminino') as SegmentType),
+    segment: (raw.segment || 'feminino') as SegmentType,
     styleArchetypes: raw.style_archetypes || [],
+    hairProfile: raw.hair_profile ?? null,
     colorPalette: DEFAULT_PALETTE,
     measurements: {
       heightCm: raw.height_cm ?? null,
@@ -130,9 +149,13 @@ function mapGarment(raw: RawGarment): Garment {
     category: raw.category,
     color: raw.color,
     colorHex: raw.color_hex,
+    neutrality: raw.neutrality,
     brand: raw.brand ?? undefined,
     fabric: raw.fabric ?? undefined,
     season: raw.season,
+    idealTempMinC: raw.ideal_temp_min_c ?? null,
+    idealTempMaxC: raw.ideal_temp_max_c ?? null,
+    metalTone: raw.metal_tone ?? null,
     occasions: raw.occasions || [],
     imageUrl: raw.image_url,
     cutoutUrl: raw.cutout_url ?? undefined,
@@ -140,6 +163,20 @@ function mapGarment(raw: RawGarment): Garment {
     favorite: Boolean(raw.favorite),
     price: raw.price ?? undefined,
     createdAt: raw.created_at,
+  };
+}
+
+function mapFinishingTouch(raw?: RawFinishingTouch | null): FinishingTouch | null {
+  if (!raw) return null;
+  return {
+    proportionTip: raw.proportion_tip,
+    accessories: raw.accessories,
+    nails: {
+      colorName: raw.nails.color_name,
+      colorHex: raw.nails.color_hex,
+      note: raw.nails.note,
+    },
+    hairstyle: raw.hairstyle ?? null,
   };
 }
 
@@ -151,6 +188,7 @@ function mapOutfit(raw: RawOutfit): Outfit {
     weatherFit: raw.weather_fit,
     rationale: raw.rationale,
     garmentIds: raw.garment_ids || [],
+    finishingTouch: mapFinishingTouch(raw.finishing_touch),
     tryOnImageUrl: raw.tryon_image_url ?? undefined,
     saved: Boolean(raw.saved),
     createdAt: raw.created_at,
@@ -261,6 +299,7 @@ export const api = {
     city?: string;
     segment?: SegmentType;
     styleArchetypes?: string[];
+    hairProfile?: string | null;
     onboardingCompleted?: boolean;
   }): Promise<UserProfile> {
     const raw = await request<RawUser>('/auth/me/profile', {
@@ -270,6 +309,7 @@ export const api = {
         city: payload.city,
         segment: payload.segment,
         style_archetypes: payload.styleArchetypes,
+        hair_profile: payload.hairProfile,
         onboarding_completed: payload.onboardingCompleted,
       }),
     });
@@ -321,6 +361,22 @@ export const api = {
         image_url: payload.imageUrl,
         price: payload.price ?? null,
       }),
+    });
+    return mapGarment(raw);
+  },
+
+  async uploadItem(
+    file: File,
+    options?: { name?: string; brand?: string }
+  ): Promise<Garment> {
+    const form = new FormData();
+    form.append('file', file);
+    if (options?.name?.trim()) form.append('name', options.name.trim());
+    if (options?.brand?.trim()) form.append('brand', options.brand.trim());
+
+    const raw = await request<RawGarment>('/wardrobe/items/upload', {
+      method: 'POST',
+      body: form,
     });
     return mapGarment(raw);
   },

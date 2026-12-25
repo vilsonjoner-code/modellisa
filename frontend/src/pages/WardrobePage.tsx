@@ -29,7 +29,7 @@ export function WardrobePage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta">
-            Acervo Digital · PostgreSQL
+            Acervo Digital · rembg + Gemini
           </p>
           <h1 className="mt-1 font-editorial text-3xl font-semibold text-espresso sm:text-4xl">
             Meu Guarda-Roupa
@@ -96,7 +96,7 @@ export function WardrobePage() {
           <p className="font-editorial text-2xl text-espresso">Nenhuma peça encontrada</p>
           <p className="mt-1 text-xs text-espresso/55">
             {garments.length === 0
-              ? 'Adicione sua primeira peça para montar seu closet inteligente.'
+              ? 'Tire uma foto ou escolha da galeria para recortar automaticamente com IA.'
               : 'Tente limpar os filtros de busca ou categoria.'}
           </p>
         </div>
@@ -109,10 +109,12 @@ export function WardrobePage() {
             >
               <div className="relative aspect-[4/5] overflow-hidden bg-linen">
                 <img
-                  src={item.imageUrl}
+                  src={item.cutoutUrl || item.imageUrl}
                   alt={item.name}
                   loading="lazy"
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  className={`h-full w-full transition duration-500 group-hover:scale-105 ${
+                    item.cutoutUrl ? 'object-contain p-3' : 'object-cover'
+                  }`}
                 />
                 <button
                   type="button"
@@ -137,12 +139,19 @@ export function WardrobePage() {
                     />
                     {item.color}
                   </span>
-                  <span className="text-[11px] text-espresso/45">{item.wearCount} usos</span>
+                  {item.idealTempMinC != null && item.idealTempMaxC != null ? (
+                    <span className="text-[10px] text-espresso/45">
+                      {item.idealTempMinC}°–{item.idealTempMaxC}°C
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-espresso/45">{item.wearCount} usos</span>
+                  )}
                 </div>
                 <h3 className="mt-1 truncate text-sm font-semibold text-espresso">{item.name}</h3>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs text-espresso/55">
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="truncate text-xs text-espresso/55">
                     {item.brand || CATEGORY_LABELS[item.category]}
+                    {item.metalTone && item.metalTone !== 'nenhum' ? ` · ${item.metalTone}` : ''}
                   </span>
                   <button
                     type="button"
