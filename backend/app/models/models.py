@@ -1,0 +1,96 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+
+
+def _uuid() -> str:
+    return str(uuid4())
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    city: Mapped[str] = mapped_column(String(120), default="São Paulo, BR")
+    style_archetypes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    plan: Mapped[str] = mapped_column(String(32), default="free")
+    tryon_credits: Mapped[int] = mapped_column(Integer, default=3)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    garments: Mapped[list["Garment"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
+    outfits: Mapped[list["Outfit"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
+    trips: Mapped[list["Trip"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
+
+
+class Garment(Base):
+    __tablename__ = "garments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    color: Mapped[str] = mapped_column(String(60), default="Neutro")
+    color_hex: Mapped[str] = mapped_column(String(16), default="#D8C3A5")
+    brand: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    fabric: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    season: Mapped[str] = mapped_column(String(24), default="all")
+    occasions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    image_url: Mapped[str] = mapped_column(Text, nullable=False)
+    cutout_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    wear_count: Mapped[int] = mapped_column(Integer, default=0)
+    favorite: Mapped[bool] = mapped_column(Boolean, default=False)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    owner: Mapped[User] = relationship(back_populates="garments")
+
+
+class Outfit(Base):
+    __tablename__ = "outfits"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    occasion: Mapped[str] = mapped_column(String(60), default="Casual")
+    weather_fit: Mapped[str] = mapped_column(String(120), default="Ameno")
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    garment_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    tryon_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    saved: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    owner: Mapped[User] = relationship(back_populates="outfits")
+
+
+class Trip(Base):
+    __tablename__ = "trips"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    destination: Mapped[str] = mapped_column(String(140), nullable=False)
+    start_date: Mapped[str] = mapped_column(String(20), nullable=False)
+    end_date: Mapped[str] = mapped_column(String(20), nullable=False)
+    climate_note: Mapped[str] = mapped_column(Text, default="")
+    occasions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    packing_list: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    capsule_outfits_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    owner: Mapped[User] = relationship(back_populates="trips")
