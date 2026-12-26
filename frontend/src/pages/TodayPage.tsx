@@ -3,7 +3,7 @@ import { CloudSun, Droplets, Loader2, Plus, Sparkles, ThermometerSun } from 'luc
 import { FlatLayCanvas } from '../components/FlatLayCanvas';
 import { useApp } from '../context/AppContext';
 
-const OCCASIONS = ['Trabalho', 'Almoço', 'Casual', 'Jantar', 'Viagem'];
+const OCCASIONS = ['Trabalho', 'Almoço', 'Casual', 'Academia', 'Jantar', 'Viagem'];
 
 export function TodayPage() {
   const {

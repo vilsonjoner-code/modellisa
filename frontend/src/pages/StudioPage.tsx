@@ -175,7 +175,7 @@ export function StudioPage() {
                 onChange={(e) => setOccasion(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-espresso/15 bg-ivory/60 px-3 py-2 text-sm outline-none focus:border-espresso"
               >
-                {['Trabalho', 'Almoço', 'Casual', 'Jantar', 'Evento', 'Viagem'].map((occ) => (
+                {['Trabalho', 'Almoço', 'Casual', 'Academia', 'Jantar', 'Evento', 'Viagem'].map((occ) => (
                   <option key={occ} value={occ}>
                     {occ}
                   </option>

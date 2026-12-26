@@ -24,7 +24,15 @@ import {
 import { useApp } from '../context/AppContext';
 import type { Garment, LuggageType, TripPlan } from '../types';
 
-const OCCASION_OPTIONS = ['Passeio', 'Jantar', 'Trabalho', 'Praia', 'Frio / Inverno', 'Evento'];
+const OCCASION_OPTIONS = [
+  'Passeio',
+  'Jantar',
+  'Trabalho',
+  'Academia',
+  'Praia',
+  'Frio / Inverno',
+  'Evento',
+];
 
 type TripViewTab = 'days' | 'pieces' | 'checklist';
 
