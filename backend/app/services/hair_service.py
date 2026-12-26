@@ -110,7 +110,8 @@ class HairService:
             prompt = (
                 "Você é uma visagista e hair stylist sênior da ModeLLISA. "
                 f"Analise cuidadosamente as {available_count} foto(s) fornecidas do rosto e cabelo da pessoa "
-                "(frente, perfil esquerdo, perfil direito e costas/nuca quando disponíveis) e extraia com precisão:\n"
+                "(frente, perfil esquerdo, perfil direito e costas/nuca quando disponíveis) e extraia com precisão "
+                "rótulos CURTOS (1 a 3 palavras, máximo 40 caracteres por campo — se a foto não permitir identificar, responda apenas 'Não identificável'):\n"
                 "- face_shape: formato predominante do rosto em PT-BR (ex.: Oval, Redondo, Quadrado, Coração, Alongado, Diamante).\n"
                 "- hair_length: comprimento real do cabelo em PT-BR (ex.: Curto, Médio, Longo, Muito Longo).\n"
                 "- hair_texture: textura natural aparente em PT-BR (ex.: Liso, Ondulado, Cacheado, Crespo).\n"

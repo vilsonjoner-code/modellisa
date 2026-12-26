@@ -251,11 +251,11 @@ async def upload_hair_profile_photos(
         fresh_bytes,
     )
 
-    hair_record.face_shape = attrs.face_shape
-    hair_record.hair_length = attrs.hair_length
-    hair_record.hair_texture = attrs.hair_texture
-    hair_record.hair_density = attrs.hair_density
-    hair_record.hair_color = attrs.hair_color
+    hair_record.face_shape = (attrs.face_shape or "").strip()[:60] or None
+    hair_record.hair_length = (attrs.hair_length or "").strip()[:60] or None
+    hair_record.hair_texture = (attrs.hair_texture or "").strip()[:60] or None
+    hair_record.hair_density = (attrs.hair_density or "").strip()[:60] or None
+    hair_record.hair_color = (attrs.hair_color or "").strip()[:80] or None
     hair_record.updated_at = datetime.now(UTC)
 
     summary = hair_service.format_summary_line(attrs.model_dump())
