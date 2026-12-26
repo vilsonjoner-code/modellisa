@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Loader2, Ruler, Sparkles } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { HairProfileSection } from '../components/HairProfileSection';
 import { useApp } from '../context/AppContext';
 import { STYLE_ARCHETYPES } from '../data/mockCatalog';
 import type { SegmentType } from '../types';
@@ -170,15 +171,17 @@ export function OnboardingPage() {
             </div>
           </div>
 
+          <HairProfileSection compact />
+
           <div>
             <label className="text-xs font-medium text-espresso/70">
-              Perfil capilar (opcional — para sugestões de penteado no Toque Final)
+              Observação capilar adicional (opcional)
             </label>
             <input
               type="text"
               value={hairProfile}
               onChange={(e) => setHairProfile(e.target.value)}
-              placeholder="Ex.: Ondulado médio, castanho com luzes"
+              placeholder="Ex.: Prefiro penteados presos no calor ou tenho franja lateral"
               className="mt-1 w-full rounded-xl border border-espresso/15 bg-ivory/50 px-3.5 py-2.5 text-sm outline-none focus:border-terracotta"
             />
           </div>

@@ -52,6 +52,16 @@ _POSTGRES_MIGRATIONS: list[tuple[str, str, str]] = [
     ("trips", "weather_source", "VARCHAR(32) DEFAULT 'seasonal-estimate'"),
     ("trips", "accessories_note", "TEXT"),
     ("trips", "trip_nail_recommendation", "JSON"),
+    ("user_hair_profiles", "front_face_url", "TEXT"),
+    ("user_hair_profiles", "left_profile_url", "TEXT"),
+    ("user_hair_profiles", "right_profile_url", "TEXT"),
+    ("user_hair_profiles", "back_neck_url", "TEXT"),
+    ("user_hair_profiles", "face_shape", "VARCHAR(60)"),
+    ("user_hair_profiles", "hair_length", "VARCHAR(60)"),
+    ("user_hair_profiles", "hair_texture", "VARCHAR(60)"),
+    ("user_hair_profiles", "hair_density", "VARCHAR(60)"),
+    ("user_hair_profiles", "hair_color", "VARCHAR(80)"),
+    ("user_hair_profiles", "updated_at", "TIMESTAMPTZ DEFAULT NOW()"),
 ]
 
 

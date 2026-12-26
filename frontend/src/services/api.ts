@@ -3,12 +3,15 @@ import type {
   FinishingTouch,
   Garment,
   GarmentCategory,
+  HairSuggestionItem,
+  HairSuggestionsResponse,
   LuggageType,
   Outfit,
   Season,
   SegmentType,
   SubscriptionPlan,
   TripPlan,
+  UserHairProfile,
   UserProfile,
   WeatherSummary,
 } from '../types';
@@ -28,6 +31,21 @@ export class ApiError extends Error {
   }
 }
 
+interface RawUserHairProfile {
+  front_face_url?: string | null;
+  left_profile_url?: string | null;
+  right_profile_url?: string | null;
+  back_neck_url?: string | null;
+  face_shape?: string | null;
+  hair_length?: string | null;
+  hair_texture?: string | null;
+  hair_density?: string | null;
+  hair_color?: string | null;
+  updated_at?: string | null;
+  photos_count?: number;
+  is_complete?: boolean;
+}
+
 interface RawUser {
   id: string;
   name: string;
@@ -36,6 +54,7 @@ interface RawUser {
   segment?: string;
   style_archetypes?: string[];
   hair_profile?: string | null;
+  hair_profile_details?: RawUserHairProfile | null;
   onboarding_completed?: boolean;
   height_cm?: number | null;
   weight_kg?: number | null;
@@ -68,6 +87,28 @@ interface RawGarment {
   created_at: string;
 }
 
+interface RawHairSuggestionItem {
+  title: string;
+  style_category: 'preso' | 'semi-preso' | 'solto' | 'trançado';
+  why_it_fits: string;
+  difficulty: 'fácil' | 'médio' | 'salão';
+  accessories_tip: string;
+  step_by_step: string;
+}
+
+interface RawHairSuggestionsResponse {
+  occasion: string;
+  weather_context?: string | null;
+  plan_tier: string;
+  total_generated: number;
+  unlocked_count: number;
+  upgrade_required: boolean;
+  upgrade_message?: string | null;
+  hair_profile_complete: boolean;
+  photos_count: number;
+  suggestions: RawHairSuggestionItem[];
+}
+
 interface RawFinishingTouch {
   proportion_tip: string;
   accessories: string;
@@ -77,6 +118,7 @@ interface RawFinishingTouch {
     note: string;
   };
   hairstyle?: string | null;
+  selected_hairstyle?: RawHairSuggestionItem | null;
 }
 
 interface RawOutfit {
@@ -152,6 +194,35 @@ function normalizePlan(raw?: string): SubscriptionPlan {
   return 'free';
 }
 
+function mapHairProfile(raw?: RawUserHairProfile | null): UserHairProfile | null {
+  if (!raw) return null;
+  return {
+    frontFaceUrl: raw.front_face_url ?? null,
+    leftProfileUrl: raw.left_profile_url ?? null,
+    rightProfileUrl: raw.right_profile_url ?? null,
+    backNeckUrl: raw.back_neck_url ?? null,
+    faceShape: raw.face_shape ?? null,
+    hairLength: raw.hair_length ?? null,
+    hairTexture: raw.hair_texture ?? null,
+    hairDensity: raw.hair_density ?? null,
+    hairColor: raw.hair_color ?? null,
+    updatedAt: raw.updated_at ?? null,
+    photosCount: raw.photos_count ?? 0,
+    isComplete: Boolean(raw.is_complete),
+  };
+}
+
+function mapHairSuggestion(raw: RawHairSuggestionItem): HairSuggestionItem {
+  return {
+    title: raw.title,
+    styleCategory: raw.style_category,
+    whyItFits: raw.why_it_fits,
+    difficulty: raw.difficulty,
+    accessoriesTip: raw.accessories_tip,
+    stepByStep: raw.step_by_step,
+  };
+}
+
 function mapUser(raw: RawUser): UserProfile {
   const plan = normalizePlan(raw.plan_tier || raw.plan);
   return {
@@ -162,6 +233,7 @@ function mapUser(raw: RawUser): UserProfile {
     segment: (raw.segment || 'feminino') as SegmentType,
     styleArchetypes: raw.style_archetypes || [],
     hairProfile: raw.hair_profile ?? null,
+    hairProfileDetails: mapHairProfile(raw.hair_profile_details),
     colorPalette: DEFAULT_PALETTE,
     measurements: {
       heightCm: raw.height_cm ?? null,
@@ -211,6 +283,7 @@ function mapFinishingTouch(raw?: RawFinishingTouch | null): FinishingTouch | nul
       note: raw.nails.note,
     },
     hairstyle: raw.hairstyle ?? null,
+    selectedHairstyle: raw.selected_hairstyle ? mapHairSuggestion(raw.selected_hairstyle) : null,
   };
 }
 
@@ -391,6 +464,30 @@ export const api = {
     return mapUser(raw);
   },
 
+  async getHairProfile(): Promise<UserHairProfile> {
+    const raw = await request<RawUserHairProfile>('/auth/me/hair-profile');
+    return mapHairProfile(raw) || { photosCount: 0, isComplete: false };
+  },
+
+  async uploadHairProfilePhotos(files: {
+    frontFace?: File | null;
+    leftProfile?: File | null;
+    rightProfile?: File | null;
+    backNeck?: File | null;
+  }): Promise<UserHairProfile> {
+    const form = new FormData();
+    if (files.frontFace) form.append('front_face', files.frontFace);
+    if (files.leftProfile) form.append('left_profile', files.leftProfile);
+    if (files.rightProfile) form.append('right_profile', files.rightProfile);
+    if (files.backNeck) form.append('back_neck', files.backNeck);
+
+    const raw = await request<RawUserHairProfile>('/auth/me/hair-profile', {
+      method: 'POST',
+      body: form,
+    });
+    return mapHairProfile(raw) || { photosCount: 0, isComplete: false };
+  },
+
   async listItems(): Promise<Garment[]> {
     const rows = await request<RawGarment[]>('/wardrobe/items');
     return rows.map(mapGarment);
@@ -486,7 +583,9 @@ export const api = {
     weatherFit: string;
     rationale: string;
     garmentIds: string[];
+    finishingTouch?: FinishingTouch | null;
   }): Promise<Outfit> {
+    const ft = payload.finishingTouch;
     const raw = await request<RawOutfit>('/studio/outfits', {
       method: 'POST',
       body: JSON.stringify({
@@ -495,7 +594,75 @@ export const api = {
         weather_fit: payload.weatherFit,
         rationale: payload.rationale,
         garment_ids: payload.garmentIds,
+        finishing_touch: ft
+          ? {
+              proportion_tip: ft.proportionTip,
+              accessories: ft.accessories,
+              nails: {
+                color_name: ft.nails.colorName,
+                color_hex: ft.nails.colorHex,
+                note: ft.nails.note,
+              },
+              hairstyle: ft.hairstyle ?? null,
+              selected_hairstyle: ft.selectedHairstyle
+                ? {
+                    title: ft.selectedHairstyle.title,
+                    style_category: ft.selectedHairstyle.styleCategory,
+                    why_it_fits: ft.selectedHairstyle.whyItFits,
+                    difficulty: ft.selectedHairstyle.difficulty,
+                    accessories_tip: ft.selectedHairstyle.accessoriesTip,
+                    step_by_step: ft.selectedHairstyle.stepByStep,
+                  }
+                : null,
+            }
+          : null,
         saved: true,
+      }),
+    });
+    return mapOutfit(raw);
+  },
+
+  async generateHairSuggestions(payload: {
+    occasion: string;
+    outfitId?: string | null;
+    garmentIds?: string[];
+    weatherContext?: string | null;
+  }): Promise<HairSuggestionsResponse> {
+    const raw = await request<RawHairSuggestionsResponse>('/studio/hair-suggestions', {
+      method: 'POST',
+      body: JSON.stringify({
+        occasion: payload.occasion,
+        outfit_id: payload.outfitId ?? null,
+        garment_ids: payload.garmentIds ?? null,
+        weather_context: payload.weatherContext ?? null,
+      }),
+    });
+    return {
+      occasion: raw.occasion,
+      weatherContext: raw.weather_context ?? null,
+      planTier: normalizePlan(raw.plan_tier),
+      totalGenerated: raw.total_generated ?? raw.suggestions.length,
+      unlockedCount: raw.unlocked_count ?? raw.suggestions.length,
+      upgradeRequired: Boolean(raw.upgrade_required),
+      upgradeMessage: raw.upgrade_message ?? null,
+      hairProfileComplete: Boolean(raw.hair_profile_complete),
+      photosCount: raw.photos_count ?? 0,
+      suggestions: (raw.suggestions || []).map(mapHairSuggestion),
+    };
+  },
+
+  async saveOutfitHairstyle(outfitId: string, hairstyle: HairSuggestionItem): Promise<Outfit> {
+    const raw = await request<RawOutfit>(`/studio/outfits/${outfitId}/hairstyle`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        selected_hairstyle: {
+          title: hairstyle.title,
+          style_category: hairstyle.styleCategory,
+          why_it_fits: hairstyle.whyItFits,
+          difficulty: hairstyle.difficulty,
+          accessories_tip: hairstyle.accessoriesTip,
+          step_by_step: hairstyle.stepByStep,
+        },
       }),
     });
     return mapOutfit(raw);

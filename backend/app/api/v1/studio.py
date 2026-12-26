@@ -7,15 +7,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user_id
-from app.models.models import Garment, Outfit, User
+from app.models.models import Garment, Outfit, User, UserHairProfile
 from app.schemas.schemas import (
+    HairSuggestionsRequest,
+    HairSuggestionsResponse,
     OutfitCreateRequest,
+    OutfitHairstyleUpdateRequest,
     OutfitRecommendRequest,
     OutfitResponse,
     TryOnRequest,
     TryOnResponse,
     WeatherResponse,
 )
+from app.services.hair_service import hair_service
 from app.services.styling_service import styling_service
 from app.services.tryon_service import tryon_service
 from app.services.weather_service import weather_service
@@ -167,3 +171,152 @@ async def virtual_tryon(
         names,
         payload.pose_prompt,
     )
+
+
+@router.post("/hair-suggestions", response_model=HairSuggestionsResponse)
+async def generate_hair_suggestions(
+    payload: HairSuggestionsRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> HairSuggestionsResponse:
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado.",
+        )
+
+    hair_record = await db.scalar(
+        select(UserHairProfile).where(UserHairProfile.user_id == user_id)
+    )
+
+    photo_urls = {
+        "front_face": hair_record.front_face_url if hair_record else None,
+        "left_profile": hair_record.left_profile_url if hair_record else None,
+        "right_profile": hair_record.right_profile_url if hair_record else None,
+        "back_neck": hair_record.back_neck_url if hair_record else None,
+    }
+    photos_count = sum(1 for u in photo_urls.values() if u)
+
+    attributes = {
+        "face_shape": hair_record.face_shape if hair_record else None,
+        "hair_length": hair_record.hair_length if hair_record else None,
+        "hair_texture": hair_record.hair_texture if hair_record else None,
+        "hair_density": hair_record.hair_density if hair_record else None,
+        "hair_color": hair_record.hair_color if hair_record else None,
+        "legacy_summary": user.hair_profile,
+    }
+
+    garment_ids_to_load: list[str] = []
+    if payload.outfit_id:
+        outfit = await db.get(Outfit, payload.outfit_id)
+        if outfit and outfit.user_id == user_id:
+            garment_ids_to_load = list(outfit.garment_ids or [])
+    elif payload.garment_ids:
+        garment_ids_to_load = list(payload.garment_ids)
+
+    outfit_context: dict[str, str] = {}
+    if garment_ids_to_load:
+        garments = (
+            await db.scalars(
+                select(Garment).where(
+                    Garment.user_id == user_id,
+                    Garment.id.in_(garment_ids_to_load),
+                )
+            )
+        ).all()
+        if garments:
+            summary_parts = [
+                f"{g.name} ({g.category}, {g.color}"
+                + (f", metal {g.metal_tone}" if g.metal_tone and g.metal_tone != "nenhum" else "")
+                + ")"
+                for g in garments
+            ]
+            outfit_context["garments_summary"] = "; ".join(summary_parts)
+            metals = [g.metal_tone for g in garments if g.metal_tone and g.metal_tone != "nenhum"]
+            if metals:
+                outfit_context["metal_tone"] = metals[0]
+
+    weather_context = (payload.weather_context or "").strip() or None
+    if not weather_context and user.city:
+        try:
+            weather = await weather_service.get_weather(user.city)
+            weather_context = f"{weather.temperature_c:.0f}°C, {weather.condition}, umidade {weather.humidity}%"
+        except Exception:
+            weather_context = None
+
+    all_suggestions = await asyncio.to_thread(
+        hair_service.generate_hair_suggestions,
+        photo_urls,
+        attributes,
+        payload.occasion,
+        outfit_context,
+        weather_context,
+    )
+
+    plan_tier = user.plan_tier
+    if plan_tier == "free":
+        basic_first = all_suggestions[0] if all_suggestions else None
+        visible = [basic_first] if basic_first else []
+        return HairSuggestionsResponse(
+            occasion=payload.occasion,
+            weather_context=weather_context,
+            plan_tier=plan_tier,
+            total_generated=len(all_suggestions),
+            unlocked_count=len(visible),
+            upgrade_required=True,
+            upgrade_message=(
+                "Plano Grátis exibe 1 opção básica de penteado. Faça upgrade para ModeLLISA Estilo ou "
+                "Provador para liberar as 3 opções completas com justificativa de visagismo, acessórios e passo a passo."
+            ),
+            hair_profile_complete=photos_count == 4,
+            photos_count=photos_count,
+            suggestions=visible,
+        )
+
+    return HairSuggestionsResponse(
+        occasion=payload.occasion,
+        weather_context=weather_context,
+        plan_tier=plan_tier,
+        total_generated=len(all_suggestions),
+        unlocked_count=len(all_suggestions),
+        upgrade_required=False,
+        upgrade_message=None,
+        hair_profile_complete=photos_count == 4,
+        photos_count=photos_count,
+        suggestions=all_suggestions,
+    )
+
+
+@router.patch("/outfits/{outfit_id}/hairstyle", response_model=OutfitResponse)
+async def save_outfit_hairstyle(
+    outfit_id: str,
+    payload: OutfitHairstyleUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> OutfitResponse:
+    outfit = await db.get(Outfit, outfit_id)
+    if not outfit or outfit.user_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Look não encontrado.",
+        )
+
+    existing = dict(outfit.finishing_touch) if isinstance(outfit.finishing_touch, dict) else {}
+    if not existing:
+        existing = {
+            "proportion_tip": "Equilíbrio personalizado no Estúdio ModeLLISA.",
+            "accessories": payload.selected_hairstyle.accessories_tip,
+            "nails": {
+                "color_name": "Nude Linho",
+                "color_hex": "#D8C3A5",
+                "note": "Harmonia clássica com o look.",
+            },
+        }
+    existing["hairstyle"] = payload.selected_hairstyle.title
+    existing["selected_hairstyle"] = payload.selected_hairstyle.model_dump()
+    outfit.finishing_touch = existing
+
+    await db.commit()
+    await db.refresh(outfit)
+    return OutfitResponse.model_validate(outfit)

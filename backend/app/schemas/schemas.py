@@ -42,6 +42,31 @@ class MeasurementsUpdateRequest(BaseModel):
     hips_cm: float | None = Field(default=None, ge=50, le=190)
 
 
+class UserHairProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    front_face_url: str | None = None
+    left_profile_url: str | None = None
+    right_profile_url: str | None = None
+    back_neck_url: str | None = None
+    face_shape: str | None = None
+    hair_length: str | None = None
+    hair_texture: str | None = None
+    hair_density: str | None = None
+    hair_color: str | None = None
+    updated_at: datetime | None = None
+    photos_count: int = 0
+    is_complete: bool = False
+
+
+class HairProfileAttributes(BaseModel):
+    face_shape: str = Field(description="Formato do rosto em PT-BR (ex.: Oval, Redondo, Quadrado, Coração, Alongado, Diamante)")
+    hair_length: str = Field(description="Comprimento do cabelo em PT-BR (ex.: Curto, Médio, Longo, Muito Longo)")
+    hair_texture: str = Field(description="Textura do cabelo em PT-BR (ex.: Liso, Ondulado, Cacheado, Crespo)")
+    hair_density: str = Field(description="Volume/densidade do cabelo em PT-BR (ex.: Fino, Médio, Volumoso)")
+    hair_color: str = Field(description="Cor predominante do cabelo em PT-BR (ex.: Castanho Escuro, Loiro Dourado, Preto, Ruivo)")
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -52,6 +77,7 @@ class UserResponse(BaseModel):
     segment: str = "feminino"
     style_archetypes: list[str] = Field(default_factory=list)
     hair_profile: str | None = None
+    hair_profile_details: UserHairProfileResponse | None = None
     onboarding_completed: bool = False
     height_cm: float | None = None
     weight_kg: float | None = None
@@ -150,11 +176,53 @@ class NailSuggestion(BaseModel):
     note: str
 
 
+HairStyleCategory = Literal["preso", "semi-preso", "solto", "trançado"]
+HairDifficulty = Literal["fácil", "médio", "salão"]
+
+
+class HairSuggestionItem(BaseModel):
+    title: str
+    style_category: HairStyleCategory
+    why_it_fits: str
+    difficulty: HairDifficulty
+    accessories_tip: str
+    step_by_step: str
+
+
+class HairSuggestionsGenerated(BaseModel):
+    suggestions: list[HairSuggestionItem] = Field(min_length=1, max_length=3)
+
+
+class HairSuggestionsRequest(BaseModel):
+    occasion: str = Field(default="Evento", min_length=1, max_length=80)
+    outfit_id: str | None = None
+    garment_ids: list[str] | None = None
+    weather_context: str | None = Field(default=None, max_length=160)
+
+
+class HairSuggestionsResponse(BaseModel):
+    occasion: str
+    weather_context: str | None = None
+    plan_tier: str = "free"
+    total_generated: int = 3
+    unlocked_count: int = 3
+    upgrade_required: bool = False
+    upgrade_message: str | None = None
+    hair_profile_complete: bool = False
+    photos_count: int = 0
+    suggestions: list[HairSuggestionItem] = Field(default_factory=list)
+
+
+class OutfitHairstyleUpdateRequest(BaseModel):
+    selected_hairstyle: HairSuggestionItem
+
+
 class FinishingTouchSchema(BaseModel):
     proportion_tip: str
     accessories: str
     nails: NailSuggestion
     hairstyle: str | None = None
+    selected_hairstyle: HairSuggestionItem | None = None
 
 
 class OutfitRecommendRequest(BaseModel):

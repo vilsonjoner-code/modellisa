@@ -13,11 +13,13 @@ import type {
   AppTab,
   BodyMeasurements,
   Garment,
+  HairSuggestionItem,
   LuggageType,
   Outfit,
   SegmentType,
   SubscriptionPlan,
   TripPlan,
+  UserHairProfile,
   UserProfile,
   WeatherSummary,
 } from '../types';
@@ -37,6 +39,12 @@ interface AppContextValue {
   }) => Promise<void>;
   logout: () => void;
   updateUser: (patch: Partial<UserProfile>) => void;
+  uploadHairProfilePhotos: (files: {
+    frontFace?: File | null;
+    leftProfile?: File | null;
+    rightProfile?: File | null;
+    backNeck?: File | null;
+  }) => Promise<UserHairProfile>;
   completeOnboarding: (payload: {
     name: string;
     city: string;
@@ -61,7 +69,8 @@ interface AppContextValue {
   removeGarment: (id: string) => Promise<void>;
   outfits: Outfit[];
   recommendDailyOutfit: (occasion: string) => Promise<Outfit | null>;
-  saveOutfit: (outfit: Omit<Outfit, 'id' | 'createdAt'>) => Promise<boolean>;
+  saveOutfit: (outfit: Omit<Outfit, 'id' | 'createdAt'>) => Promise<Outfit | null>;
+  saveOutfitHairstyle: (outfitId: string, hairstyle: HairSuggestionItem) => Promise<Outfit>;
   trips: TripPlan[];
   addTrip: (payload: {
     destination: string;
@@ -178,6 +187,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateUser = useCallback((patch: Partial<UserProfile>) => {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
+
+  const uploadHairProfilePhotos = useCallback(
+    async (files: {
+      frontFace?: File | null;
+      leftProfile?: File | null;
+      rightProfile?: File | null;
+      backNeck?: File | null;
+    }): Promise<UserHairProfile> => {
+      const updatedHair = await api.uploadHairProfilePhotos(files);
+      const summaryParts = [
+        updatedHair.faceShape ? `Rosto ${updatedHair.faceShape}` : null,
+        updatedHair.hairLength ? `Comprimento ${updatedHair.hairLength}` : null,
+        updatedHair.hairTexture || null,
+        updatedHair.hairDensity ? `Volume ${updatedHair.hairDensity}` : null,
+        updatedHair.hairColor || null,
+      ].filter(Boolean);
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              hairProfile: summaryParts.length ? summaryParts.join(' • ') : prev.hairProfile,
+              hairProfileDetails: updatedHair,
+            }
+          : prev
+      );
+      return updatedHair;
+    },
+    []
+  );
 
   const completeOnboarding = useCallback(
     async (payload: {
@@ -303,7 +341,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const saveOutfit = useCallback(
-    async (outfit: Omit<Outfit, 'id' | 'createdAt'>): Promise<boolean> => {
+    async (outfit: Omit<Outfit, 'id' | 'createdAt'>): Promise<Outfit | null> => {
       try {
         const created = await api.createOutfit({
           title: outfit.title,
@@ -311,17 +349,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
           weatherFit: outfit.weatherFit,
           rationale: outfit.rationale,
           garmentIds: outfit.garmentIds,
+          finishingTouch: outfit.finishingTouch ?? null,
         });
         setOutfits((prev) => [created, ...prev]);
-        return true;
+        return created;
       } catch (err) {
         if (handlePaymentRequired(err)) {
-          return false;
+          return null;
         }
         throw err;
       }
     },
     [handlePaymentRequired]
+  );
+
+  const saveOutfitHairstyle = useCallback(
+    async (outfitId: string, hairstyle: HairSuggestionItem): Promise<Outfit> => {
+      const updated = await api.saveOutfitHairstyle(outfitId, hairstyle);
+      setOutfits((prev) => prev.map((item) => (item.id === outfitId ? updated : item)));
+      return updated;
+    },
+    []
   );
 
   const addTrip = useCallback(
@@ -397,6 +445,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateUser,
+      uploadHairProfilePhotos,
       completeOnboarding,
       weather,
       garments,
@@ -408,6 +457,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       outfits,
       recommendDailyOutfit,
       saveOutfit,
+      saveOutfitHairstyle,
       trips,
       addTrip,
       togglePackedItem,
@@ -429,6 +479,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateUser,
+      uploadHairProfilePhotos,
       completeOnboarding,
       weather,
       garments,
@@ -440,6 +491,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       outfits,
       recommendDailyOutfit,
       saveOutfit,
+      saveOutfitHairstyle,
       trips,
       addTrip,
       togglePackedItem,

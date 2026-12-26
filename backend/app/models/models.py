@@ -48,6 +48,9 @@ class User(Base):
     trips: Mapped[list["Trip"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
     )
+    hair_profile_record: Mapped["UserHairProfile | None"] = relationship(
+        back_populates="owner", cascade="all, delete-orphan", uselist=False
+    )
 
     @property
     def plan_tier(self) -> str:
@@ -162,3 +165,27 @@ class TripDayOutfit(Base):
     garment_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
 
     trip: Mapped[Trip] = relationship(back_populates="day_outfits")
+
+
+class UserHairProfile(Base):
+    __tablename__ = "user_hair_profiles"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
+    )
+    front_face_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    left_profile_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    right_profile_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    back_neck_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    face_shape: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    hair_length: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    hair_texture: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    hair_density: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    hair_color: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+
+    owner: Mapped[User] = relationship(back_populates="hair_profile_record")

@@ -60,11 +60,52 @@ export interface NailSuggestion {
   note: string;
 }
 
+export type HairStyleCategory = 'preso' | 'semi-preso' | 'solto' | 'trançado';
+export type HairDifficulty = 'fácil' | 'médio' | 'salão';
+
+export interface UserHairProfile {
+  frontFaceUrl?: string | null;
+  leftProfileUrl?: string | null;
+  rightProfileUrl?: string | null;
+  backNeckUrl?: string | null;
+  faceShape?: string | null;
+  hairLength?: string | null;
+  hairTexture?: string | null;
+  hairDensity?: string | null;
+  hairColor?: string | null;
+  updatedAt?: string | null;
+  photosCount: number;
+  isComplete: boolean;
+}
+
+export interface HairSuggestionItem {
+  title: string;
+  styleCategory: HairStyleCategory;
+  whyItFits: string;
+  difficulty: HairDifficulty;
+  accessoriesTip: string;
+  stepByStep: string;
+}
+
+export interface HairSuggestionsResponse {
+  occasion: string;
+  weatherContext?: string | null;
+  planTier: SubscriptionPlan;
+  totalGenerated: number;
+  unlockedCount: number;
+  upgradeRequired: boolean;
+  upgradeMessage?: string | null;
+  hairProfileComplete: boolean;
+  photosCount: number;
+  suggestions: HairSuggestionItem[];
+}
+
 export interface FinishingTouch {
   proportionTip: string;
   accessories: string;
   nails: NailSuggestion;
   hairstyle?: string | null;
+  selectedHairstyle?: HairSuggestionItem | null;
 }
 
 export interface Outfit {
@@ -149,6 +190,7 @@ export interface UserProfile {
   segment: SegmentType;
   styleArchetypes: string[];
   hairProfile?: string | null;
+  hairProfileDetails?: UserHairProfile | null;
   colorPalette: string[];
   measurements: BodyMeasurements;
   plan: SubscriptionPlan;

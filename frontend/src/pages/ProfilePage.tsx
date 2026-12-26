@@ -1,4 +1,5 @@
 import { Crown, LogOut, MapPin, Palette, Ruler, Sparkles } from 'lucide-react';
+import { HairProfileSection } from '../components/HairProfileSection';
 import { useApp } from '../context/AppContext';
 
 const SEGMENT_LABELS: Record<string, string> = {
@@ -111,6 +112,8 @@ export function ProfilePage() {
           ))}
         </div>
       </section>
+
+      <HairProfileSection />
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="rounded-3xl border border-espresso/10 bg-white p-6 shadow-sm">
