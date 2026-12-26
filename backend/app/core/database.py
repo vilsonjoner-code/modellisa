@@ -57,3 +57,6 @@ async def init_db() -> None:
                 await conn.execute(
                     text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
                 )
+            await conn.execute(
+                text("ALTER TABLE users DROP COLUMN IF EXISTS tryon_credits")
+            )
