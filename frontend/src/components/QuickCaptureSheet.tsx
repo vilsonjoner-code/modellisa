@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, ImagePlus, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Camera, ImagePlus, Layers, Loader2, RefreshCw, Shirt, Sparkles, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_LABELS } from '../data/mockCatalog';
 import type { GarmentCategory, Season } from '../types';
@@ -9,6 +9,7 @@ const DEFAULT_PLACEHOLDER =
 
 export function QuickCaptureSheet() {
   const { isQuickCaptureOpen, setQuickCaptureOpen, addGarment, uploadGarmentPhoto } = useApp();
+  const [uploadMode, setUploadMode] = useState<'single_item' | 'person_photo'>('single_item');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -163,11 +164,12 @@ export function QuickCaptureSheet() {
 
     try {
       if (selectedFile) {
-        const created = await uploadGarmentPhoto(selectedFile, {
-          name: name.trim() || undefined,
-          brand: brand.trim() || undefined,
+        const result = await uploadGarmentPhoto(selectedFile, {
+          mode: uploadMode,
+          name: uploadMode === 'single_item' ? name.trim() || undefined : undefined,
+          brand: uploadMode === 'single_item' ? brand.trim() || undefined : undefined,
         });
-        if (created) {
+        if (result) {
           resetForm();
           setQuickCaptureOpen(false);
         }
@@ -224,15 +226,44 @@ export function QuickCaptureSheet() {
               <Sparkles className="absolute -right-1 -top-1 h-4 w-4 text-champagne" />
             </div>
             <h3 className="mt-4 font-editorial text-2xl font-semibold text-espresso">
-              Recortando peça e analisando estilo...
+              {uploadMode === 'person_photo'
+                ? 'Fatiando look no espelho e recortando cada peça...'
+                : 'Recortando peça e analisando estilo...'}
             </h3>
             <p className="mt-2 max-w-xs text-xs leading-relaxed text-espresso/60">
-              Removendo o fundo com precisão, centralizando em estúdio transparente e extraindo cor,
-              tecido, neutralidade e temperatura ideal com IA.
+              {uploadMode === 'person_photo'
+                ? 'Detectando cada peça do look com Gemini, recortando individualmente com rembg e catalogando no seu closet.'
+                : 'Removendo o fundo com precisão, centralizando em estúdio transparente e extraindo cor, tecido, neutralidade e temperatura ideal com IA.'}
             </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-linen p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setUploadMode('single_item')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
+                  uploadMode === 'single_item'
+                    ? 'bg-espresso text-ivory shadow-sm'
+                    : 'text-espresso/65 hover:text-espresso'
+                }`}
+              >
+                <Shirt className="h-3.5 w-3.5" />
+                <span>Peça única</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadMode('person_photo')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
+                  uploadMode === 'person_photo'
+                    ? 'bg-espresso text-ivory shadow-sm'
+                    : 'text-espresso/65 hover:text-espresso'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Fatiar look no espelho</span>
+              </button>
+            </div>
             <div className="rounded-2xl border border-dashed border-espresso/20 bg-linen/60 p-4">
               {isCameraOpen ? (
                 <div className="space-y-3">
@@ -291,11 +322,14 @@ export function QuickCaptureSheet() {
                   />
                   <div className="flex-1">
                     <p className="text-xs font-semibold text-espresso">
-                      Foto pronta para recorte automático
+                      {uploadMode === 'person_photo'
+                        ? 'Foto do look pronta para fatiamento automático'
+                        : 'Foto pronta para recorte automático'}
                     </p>
                     <p className="mt-0.5 text-[11px] text-espresso/60">
-                      Nome, categoria, cor, neutralidade, temperatura e metais serão preenchidos
-                      automaticamente pelo Gemini.
+                      {uploadMode === 'person_photo'
+                        ? 'O Gemini vai identificar cada peça visível na foto e recortar todas separadamente com rembg.'
+                        : 'Nome, categoria, cor, neutralidade, temperatura e metais serão preenchidos automaticamente pelo Gemini.'}
                     </p>
                     <div className="mt-2 flex items-center gap-3">
                       <button
@@ -345,63 +379,65 @@ export function QuickCaptureSheet() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-medium text-espresso/70">
-                  Nome da peça {selectedFile ? '(opcional — IA sugere)' : ''}
-                </label>
-                <input
-                  type="text"
-                  required={!selectedFile}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={selectedFile ? 'Deixe vazio para IA nomear' : 'Ex.: Trench Coat Bege'}
-                  className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
-                />
+            {uploadMode === 'single_item' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-medium text-espresso/70">
+                    Nome da peça {selectedFile ? '(opcional — IA sugere)' : ''}
+                  </label>
+                  <input
+                    type="text"
+                    required={!selectedFile}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={selectedFile ? 'Deixe vazio para IA nomear' : 'Ex.: Trench Coat Bege'}
+                    className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-espresso/70">Marca (opcional)</label>
+                  <input
+                    type="text"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="Ex.: COS, Animale"
+                    className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
+                  />
+                </div>
+
+                {!selectedFile && (
+                  <>
+                    <div>
+                      <label className="text-xs font-medium text-espresso/70">Categoria</label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value as GarmentCategory)}
+                        className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
+                      >
+                        {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+                          <option key={key} value={key}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-espresso/70">Cor predominante</label>
+                      <input
+                        type="text"
+                        value={color}
+                        onChange={(e) => setColor(e.target.value)}
+                        placeholder="Off-white, Preto..."
+                        className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
+            )}
 
-              <div>
-                <label className="text-xs font-medium text-espresso/70">Marca (opcional)</label>
-                <input
-                  type="text"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  placeholder="Ex.: COS, Animale"
-                  className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
-                />
-              </div>
-
-              {!selectedFile && (
-                <>
-                  <div>
-                    <label className="text-xs font-medium text-espresso/70">Categoria</label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as GarmentCategory)}
-                      className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
-                    >
-                      {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-                        <option key={key} value={key}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-espresso/70">Cor predominante</label>
-                    <input
-                      type="text"
-                      value={color}
-                      onChange={(e) => setColor(e.target.value)}
-                      placeholder="Off-white, Preto..."
-                      className="mt-1 w-full rounded-xl border border-espresso/15 bg-white px-3 py-2 text-sm outline-none focus:border-espresso"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-
-            {!selectedFile && (
+            {uploadMode === 'single_item' && !selectedFile && (
               <div>
                 <label className="text-xs font-medium text-espresso/70">Estação ideal</label>
                 <div className="mt-1.5 flex flex-wrap gap-2">
@@ -439,13 +475,17 @@ export function QuickCaptureSheet() {
 
             <button
               type="submit"
-              disabled={submitting || isCameraOpen}
+              disabled={submitting || isCameraOpen || (uploadMode === 'person_photo' && !selectedFile)}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso py-3 text-sm font-medium text-ivory transition hover:bg-espresso/90 disabled:opacity-60"
             >
               <Sparkles className="h-4 w-4 text-champagne" />
               <span>
                 {selectedFile
-                  ? 'Recortar com IA & Catalogar'
+                  ? uploadMode === 'person_photo'
+                    ? 'Fatiar Look no Espelho com IA'
+                    : 'Recortar com IA & Catalogar'
+                  : uploadMode === 'person_photo'
+                  ? 'Tire ou escolha uma foto do look'
                   : 'Catalogar manualmente no Closet'}
               </span>
             </button>

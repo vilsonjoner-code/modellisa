@@ -50,8 +50,12 @@ interface AppContextValue {
   addGarment: (garment: Omit<Garment, 'id' | 'createdAt' | 'wearCount'>) => Promise<boolean>;
   uploadGarmentPhoto: (
     file: File,
-    options?: { name?: string; brand?: string }
-  ) => Promise<Garment | null>;
+    options?: {
+      mode?: 'single_item' | 'person_photo';
+      name?: string;
+      brand?: string;
+    }
+  ) => Promise<{ items: Garment[]; skippedDueToLimit: number; message: string } | null>;
   toggleFavoriteGarment: (id: string) => Promise<void>;
   removeGarment: (id: string) => Promise<void>;
   outfits: Outfit[];
@@ -236,12 +240,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const uploadGarmentPhoto = useCallback(
     async (
       file: File,
-      options?: { name?: string; brand?: string }
-    ): Promise<Garment | null> => {
+      options?: {
+        mode?: 'single_item' | 'person_photo';
+        name?: string;
+        brand?: string;
+      }
+    ): Promise<{ items: Garment[]; skippedDueToLimit: number; message: string } | null> => {
       try {
-        const created = await api.uploadItem(file, options);
-        setGarments((prev) => [created, ...prev]);
-        return created;
+        const res = await api.uploadItem(file, options);
+        if (res.items.length > 0) {
+          setGarments((prev) => [...res.items, ...prev]);
+        }
+        if (res.skippedDueToLimit > 0) {
+          setPlanLimitReason(res.message);
+          setPlansModalOpen(true);
+        }
+        return {
+          items: res.items,
+          skippedDueToLimit: res.skippedDueToLimit,
+          message: res.message,
+        };
       } catch (err) {
         if (handlePaymentRequired(err)) {
           return null;

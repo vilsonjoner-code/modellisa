@@ -371,18 +371,38 @@ export const api = {
 
   async uploadItem(
     file: File,
-    options?: { name?: string; brand?: string }
-  ): Promise<Garment> {
+    options?: {
+      mode?: 'single_item' | 'person_photo';
+      name?: string;
+      brand?: string;
+    }
+  ): Promise<{
+    mode: 'single_item' | 'person_photo';
+    items: Garment[];
+    skippedDueToLimit: number;
+    message: string;
+  }> {
     const form = new FormData();
     form.append('file', file);
+    form.append('mode', options?.mode || 'single_item');
     if (options?.name?.trim()) form.append('name', options.name.trim());
     if (options?.brand?.trim()) form.append('brand', options.brand.trim());
 
-    const raw = await request<RawGarment>('/wardrobe/items/upload', {
+    const raw = await request<{
+      mode: 'single_item' | 'person_photo';
+      items: RawGarment[];
+      skipped_due_to_limit: number;
+      message: string;
+    }>('/wardrobe/items/upload', {
       method: 'POST',
       body: form,
     });
-    return mapGarment(raw);
+    return {
+      mode: raw.mode,
+      items: (raw.items || []).map(mapGarment),
+      skippedDueToLimit: raw.skipped_due_to_limit ?? 0,
+      message: raw.message || '',
+    };
   },
 
   async toggleFavoriteItem(id: string): Promise<Garment> {

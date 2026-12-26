@@ -8,13 +8,17 @@ from google import genai
 from PIL import Image, ImageOps
 
 from app.core.config import settings
-from app.schemas.schemas import VisionTaggingResult
+from app.schemas.schemas import (
+    DetectedGarmentBox,
+    DetectedOutfitResult,
+    VisionTaggingResult,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class VisionService:
-    """Removes background with rembg (isnet-general-use), centers to clean WebP, and extracts metadata via Gemini."""
+    """Handles single-item cutouts and mirror-photo multi-item slicing via rembg (isnet-general-use) + Gemini."""
 
     def __init__(self) -> None:
         self._rembg_session: Any = None
@@ -62,6 +66,43 @@ class VisionService:
             except Exception:
                 return image_bytes, "image/png"
 
+    def crop_and_cutout_box(
+        self,
+        image_bytes: bytes,
+        box_2d: list[int],
+    ) -> tuple[bytes, str]:
+        """Crops a normalized [ymin, xmin, ymax, xmax] (0..1000) region with Pillow and runs rembg."""
+        try:
+            img = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
+            w, h = img.size
+
+            if len(box_2d) != 4:
+                return self.remove_background_and_center(image_bytes)
+
+            ymin, xmin, ymax, xmax = [max(0, min(1000, int(v))) for v in box_2d]
+            if ymax <= ymin or xmax <= xmin:
+                return self.remove_background_and_center(image_bytes)
+
+            # Add 4% breathing room around the detected bounding box
+            pad_y = int((ymax - ymin) * 0.04)
+            pad_x = int((xmax - xmin) * 0.04)
+
+            top = max(0, int(((ymin - pad_y) / 1000.0) * h))
+            left = max(0, int(((xmin - pad_x) / 1000.0) * w))
+            bottom = min(h, int(((ymax + pad_y) / 1000.0) * h))
+            right = min(w, int(((xmax + pad_x) / 1000.0) * w))
+
+            if (right - left) < 20 or (bottom - top) < 20:
+                return self.remove_background_and_center(image_bytes)
+
+            cropped = img.crop((left, top, right, bottom))
+            buf = io.BytesIO()
+            cropped.save(buf, format="PNG")
+            return self.remove_background_and_center(buf.getvalue())
+        except Exception as exc:
+            logger.warning("Fallback no recorte por box_2d: %s", exc)
+            return self.remove_background_and_center(image_bytes)
+
     def _prepare_vision_jpeg(self, image_bytes: bytes) -> tuple[bytes, str]:
         try:
             img = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
@@ -92,10 +133,12 @@ class VisionService:
                 "name (nome editorial curto e elegante), "
                 "category (top|bottom|dress|outerwear|shoes|bag|accessory), "
                 "color (cor principal em PT-BR), color_hex (#RRGGBB aproximado da peça), "
+                "is_neutral (boolean: true se cor neutra, false se vibrante/estampada), "
                 "neutrality (neutro|colorido|estampado), fabric (tecido/material aparente), "
                 "season (spring|summer|autumn|winter|all), "
                 "ideal_temp_min_c e ideal_temp_max_c (faixa inteira em °C), "
                 "metal_tone (dourado|prata|rose|nenhum — identifique o banho de metal em bolsas, fivelas ou acessórios, ou 'nenhum' se não houver), "
+                "styles (lista de 1 a 3 estilos, ex.: ['Alfaiataria Moderna', 'Minimalista']), "
                 "e occasions (lista de 2 a 3 ocasiões em PT-BR)."
             )
 
@@ -114,8 +157,62 @@ class VisionService:
             raw = interaction.output_text or "{}"
             return VisionTaggingResult.model_validate(json.loads(raw))
         except Exception as exc:
-            logger.warning("Fallback na análise Gemini Vision: %s", exc)
+            logger.warning("Fallback na análise Gemini Vision (single_item): %s", exc)
             return self._fallback_tags(fallback_name)
+
+    def detect_outfit_pieces(
+        self,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg",
+    ) -> list[DetectedGarmentBox]:
+        """Detects each visible garment/accessory on a person photo with normalized box_2d [ymin, xmin, ymax, xmax] (0..1000)."""
+        if not settings.gemini_api_key:
+            return [
+                DetectedGarmentBox(
+                    **self._fallback_tags("Peça Principal do Look").model_dump(),
+                    box_2d=[150, 200, 850, 800],
+                )
+            ]
+
+        try:
+            vision_bytes, clean_mime = self._prepare_vision_jpeg(image_bytes)
+            client = genai.Client(api_key=settings.gemini_api_key)
+            encoded = base64.b64encode(vision_bytes).decode("utf-8")
+
+            prompt = (
+                "Você é uma especialista em visão computacional para moda da ModeLLISA. "
+                "Analise esta foto de uma pessoa vestindo um look (ex.: foto no espelho ou corpo inteiro). "
+                "Detecte CADA peça de vestuário e acessório claramente visível (máximo 6 peças: top, bottom, dress, outerwear, shoes, bag, accessory). "
+                "Para cada peça, retorne as coordenadas normalizadas box_2d no formato exato [ymin, xmin, ymax, xmax] "
+                "com inteiros de 0 a 1000 (onde 0 é topo/esquerda e 1000 é base/direita), envolvendo apenas a peça. "
+                "Inclua também: name (editorial em PT-BR), category, color, color_hex (#RRGGBB), "
+                "is_neutral (boolean), neutrality (neutro|colorido|estampado), fabric, season, "
+                "ideal_temp_min_c, ideal_temp_max_c, metal_tone (dourado|prata|rose|nenhum), styles e occasions. "
+                "Devolva APENAS JSON válido em português do Brasil."
+            )
+
+            interaction = client.interactions.create(
+                model=settings.gemini_model,
+                input=[
+                    {"type": "image", "mime_type": clean_mime or mime_type, "data": encoded},
+                    {"type": "text", "text": prompt},
+                ],
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": DetectedOutfitResult.model_json_schema(),
+                },
+            )
+            raw = interaction.output_text or "{}"
+            parsed = DetectedOutfitResult.model_validate(json.loads(raw))
+            if parsed.items:
+                return parsed.items[:6]
+        except Exception as exc:
+            logger.warning("Fallback na detecção Gemini (person_photo): %s", exc)
+
+        # Fallback: treat as single detected piece
+        single = self.analyze_garment(image_bytes, mime_type=mime_type, fallback_name="Peça do Look")
+        return [DetectedGarmentBox(**single.model_dump(), box_2d=[100, 150, 900, 850])]
 
     def _fallback_tags(self, fallback_name: str) -> VisionTaggingResult:
         return VisionTaggingResult(
@@ -123,12 +220,14 @@ class VisionService:
             category="top",
             color="Neutro",
             color_hex="#D8C3A5",
+            is_neutral=True,
             neutrality="neutro",
             fabric="Algodão",
             season="all",
             ideal_temp_min_c=17,
             ideal_temp_max_c=27,
             metal_tone="nenhum",
+            styles=["Minimalista Urbano"],
             occasions=["Casual", "Trabalho"],
         )
 

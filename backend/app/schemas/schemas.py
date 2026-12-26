@@ -103,13 +103,33 @@ class VisionTaggingResult(BaseModel):
     category: GarmentCategory
     color: str
     color_hex: str
+    is_neutral: bool = True
     neutrality: NeutralityType = "neutro"
     fabric: str | None = None
     season: Season = "all"
     ideal_temp_min_c: int = 16
     ideal_temp_max_c: int = 28
     metal_tone: MetalToneType = "nenhum"
+    styles: list[str] = Field(default_factory=list)
     occasions: list[str] = Field(default_factory=list)
+
+
+class DetectedGarmentBox(VisionTaggingResult):
+    box_2d: list[int] = Field(
+        default_factory=lambda: [100, 150, 900, 850],
+        description="Bounding box normalizada [ymin, xmin, ymax, xmax] na escala 0..1000",
+    )
+
+
+class DetectedOutfitResult(BaseModel):
+    items: list[DetectedGarmentBox] = Field(default_factory=list)
+
+
+class UploadGarmentsResponse(BaseModel):
+    mode: Literal["single_item", "person_photo"]
+    items: list[GarmentResponse]
+    skipped_due_to_limit: int = 0
+    message: str = ""
 
 
 class WeatherResponse(BaseModel):
