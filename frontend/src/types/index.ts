@@ -93,10 +93,33 @@ export interface WeatherSummary {
   advice: string;
 }
 
-export interface PackingItem {
+export type LuggageType = 'bordo_10kg' | 'despachada';
+
+export interface TripNailRecommendation {
+  colorName: string;
+  colorHex: string;
+  finish: string;
+  note: string;
+}
+
+export interface TripPackedItem {
+  id: string;
   garmentId: string;
-  packed: boolean;
   role: string;
+  wearInTransit: boolean;
+  plannedUses: number;
+  isPacked: boolean;
+}
+
+export interface TripDayOutfit {
+  id: string;
+  dayNumber: number;
+  dayLabel: string;
+  shift: 'embarque' | 'dia' | 'noite' | string;
+  occasion: string;
+  title: string;
+  rationale: string;
+  garmentIds: string[];
 }
 
 export interface TripPlan {
@@ -104,9 +127,17 @@ export interface TripPlan {
   destination: string;
   startDate: string;
   endDate: string;
+  luggageType: LuggageType;
   climateNote: string;
+  minTempC?: number | null;
+  maxTempC?: number | null;
+  rainChancePct?: number | null;
+  weatherSource: string;
   occasions: string[];
-  packingList: PackingItem[];
+  accessoriesNote?: string | null;
+  tripNailRecommendation?: TripNailRecommendation | null;
+  packedItems: TripPackedItem[];
+  dayOutfits: TripDayOutfit[];
   capsuleOutfitsCount: number;
 }
 

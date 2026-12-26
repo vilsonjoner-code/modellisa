@@ -207,23 +207,4 @@ export const INITIAL_OUTFITS: Outfit[] = [
   },
 ];
 
-export const INITIAL_TRIPS: TripPlan[] = [
-  {
-    id: 'trip_01',
-    destination: 'Lisboa, Portugal',
-    startDate: '2027-03-14',
-    endDate: '2027-03-20',
-    climateNote: 'Primavera amena (13°C – 20°C), vento leve ao entardecer.',
-    occasions: ['Passeio Urbano', 'Jantar', 'Reunião Criativa'],
-    capsuleOutfitsCount: 9,
-    packingList: [
-      { garmentId: 'g_01', packed: true, role: 'Terceira peça chave' },
-      { garmentId: 'g_02', packed: true, role: 'Base elegante' },
-      { garmentId: 'g_03', packed: false, role: 'Calça versátil dia e noite' },
-      { garmentId: 'g_04', packed: false, role: 'Camada leve urbana' },
-      { garmentId: 'g_06', packed: false, role: 'Calçado de jantar' },
-      { garmentId: 'g_07', packed: true, role: 'Bolsa de cabine e dia' },
-      { garmentId: 'g_08', packed: false, role: 'Proteção solar' },
-    ],
-  },
-];
+export const INITIAL_TRIPS: TripPlan[] = [];

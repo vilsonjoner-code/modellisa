@@ -13,6 +13,7 @@ import type {
   AppTab,
   BodyMeasurements,
   Garment,
+  LuggageType,
   Outfit,
   SegmentType,
   SubscriptionPlan,
@@ -66,9 +67,11 @@ interface AppContextValue {
     destination: string;
     startDate: string;
     endDate: string;
+    luggageType: LuggageType;
     occasions: string[];
-  }) => Promise<void>;
-  togglePackedItem: (tripId: string, garmentId: string) => void;
+  }) => Promise<TripPlan | null>;
+  togglePackedItem: (tripId: string, itemId: string) => Promise<void>;
+  deleteTrip: (tripId: string) => Promise<void>;
   isQuickCaptureOpen: boolean;
   setQuickCaptureOpen: (open: boolean) => void;
   isPlansModalOpen: boolean;
@@ -326,14 +329,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       destination: string;
       startDate: string;
       endDate: string;
+      luggageType: LuggageType;
       occasions: string[];
-    }) => {
+    }): Promise<TripPlan | null> => {
       try {
-        const created = await api.createTripPlan(payload);
+        const created = await api.generateTripPlan(payload);
         setTrips((prev) => [created, ...prev]);
+        return created;
       } catch (err) {
         if (handlePaymentRequired(err)) {
-          return;
+          return null;
         }
         throw err;
       }
@@ -341,19 +346,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [handlePaymentRequired]
   );
 
-  const togglePackedItem = useCallback((tripId: string, garmentId: string) => {
+  const togglePackedItem = useCallback(async (tripId: string, itemId: string) => {
+    const updated = await api.toggleTripItem(tripId, itemId);
     setTrips((prev) =>
       prev.map((trip) =>
         trip.id !== tripId
           ? trip
           : {
               ...trip,
-              packingList: trip.packingList.map((item) =>
-                item.garmentId === garmentId ? { ...item, packed: !item.packed } : item
+              packedItems: trip.packedItems.map((item) =>
+                item.id === itemId ? { ...item, isPacked: updated.isPacked } : item
               ),
             }
       )
     );
+  }, []);
+
+  const deleteTrip = useCallback(async (tripId: string) => {
+    await api.deleteTrip(tripId);
+    setTrips((prev) => prev.filter((trip) => trip.id !== tripId));
   }, []);
 
   const selectPlan = useCallback(async (plan: SubscriptionPlan) => {
@@ -400,6 +411,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       trips,
       addTrip,
       togglePackedItem,
+      deleteTrip,
       isQuickCaptureOpen,
       setQuickCaptureOpen,
       isPlansModalOpen,
@@ -431,6 +443,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       trips,
       addTrip,
       togglePackedItem,
+      deleteTrip,
       isQuickCaptureOpen,
       isPlansModalOpen,
       openPlansWithReason,

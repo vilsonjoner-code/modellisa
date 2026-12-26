@@ -45,6 +45,13 @@ _POSTGRES_MIGRATIONS: list[tuple[str, str, str]] = [
     ("garments", "ideal_temp_max_c", "INTEGER"),
     ("garments", "metal_tone", "VARCHAR(32)"),
     ("outfits", "finishing_touch", "JSON"),
+    ("trips", "luggage_type", "VARCHAR(32) DEFAULT 'bordo_10kg'"),
+    ("trips", "min_temp_c", "DOUBLE PRECISION"),
+    ("trips", "max_temp_c", "DOUBLE PRECISION"),
+    ("trips", "rain_chance_pct", "INTEGER"),
+    ("trips", "weather_source", "VARCHAR(32) DEFAULT 'seasonal-estimate'"),
+    ("trips", "accessories_note", "TEXT"),
+    ("trips", "trip_nail_recommendation", "JSON"),
 ]
 
 

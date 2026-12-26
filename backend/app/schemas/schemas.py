@@ -199,16 +199,50 @@ class TryOnResponse(BaseModel):
     model_used: str
 
 
-class PackingItemSchema(BaseModel):
+LuggageType = Literal["bordo_10kg", "despachada"]
+TripShiftType = Literal["embarque", "dia", "noite"]
+
+
+class TripNailRecommendation(BaseModel):
+    color_name: str
+    color_hex: str
+    finish: str = "Cremoso"
+    note: str = ""
+
+
+class TripPackedItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
     garment_id: str
-    packed: bool = False
     role: str
+    wear_in_transit: bool = False
+    planned_uses: int = 1
+    is_packed: bool = False
+
+
+class TripPackedItemToggleRequest(BaseModel):
+    is_packed: bool | None = None
+
+
+class TripDayOutfitResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    day_number: int
+    day_label: str
+    shift: str
+    occasion: str
+    title: str
+    rationale: str
+    garment_ids: list[str] = Field(default_factory=list)
 
 
 class TripPlanRequest(BaseModel):
-    destination: str
+    destination: str = Field(min_length=2, max_length=140)
     start_date: str
     end_date: str
+    luggage_type: LuggageType = "bordo_10kg"
     occasions: list[str] = Field(default_factory=lambda: ["Passeio", "Jantar"])
 
 
@@ -219,10 +253,18 @@ class TripPlanResponse(BaseModel):
     destination: str
     start_date: str
     end_date: str
+    luggage_type: str = "bordo_10kg"
     climate_note: str
-    occasions: list[str]
-    packing_list: list[PackingItemSchema]
-    capsule_outfits_count: int
+    min_temp_c: float | None = None
+    max_temp_c: float | None = None
+    rain_chance_pct: int | None = None
+    weather_source: str = "seasonal-estimate"
+    occasions: list[str] = Field(default_factory=list)
+    accessories_note: str | None = None
+    trip_nail_recommendation: TripNailRecommendation | None = None
+    packed_items: list[TripPackedItemResponse] = Field(default_factory=list)
+    day_outfits: list[TripDayOutfitResponse] = Field(default_factory=list)
+    capsule_outfits_count: int = 0
 
 
 class CheckoutRequest(BaseModel):

@@ -108,10 +108,57 @@ class Trip(Base):
     destination: Mapped[str] = mapped_column(String(140), nullable=False)
     start_date: Mapped[str] = mapped_column(String(20), nullable=False)
     end_date: Mapped[str] = mapped_column(String(20), nullable=False)
+    luggage_type: Mapped[str] = mapped_column(String(32), default="bordo_10kg")
     climate_note: Mapped[str] = mapped_column(Text, default="")
+    min_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rain_chance_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weather_source: Mapped[str] = mapped_column(String(32), default="seasonal-estimate")
     occasions: Mapped[list[str]] = mapped_column(JSON, default=list)
     packing_list: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    accessories_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    trip_nail_recommendation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     capsule_outfits_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     owner: Mapped[User] = relationship(back_populates="trips")
+    packed_items: Mapped[list["TripPackedItem"]] = relationship(
+        back_populates="trip", cascade="all, delete-orphan"
+    )
+    day_outfits: Mapped[list["TripDayOutfit"]] = relationship(
+        back_populates="trip", cascade="all, delete-orphan"
+    )
+
+
+class TripPackedItem(Base):
+    __tablename__ = "trip_packed_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    trip_id: Mapped[str] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    garment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    role: Mapped[str] = mapped_column(String(120), default="Peça cápsula")
+    wear_in_transit: Mapped[bool] = mapped_column(Boolean, default=False)
+    planned_uses: Mapped[int] = mapped_column(Integer, default=1)
+    is_packed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    trip: Mapped[Trip] = relationship(back_populates="packed_items")
+
+
+class TripDayOutfit(Base):
+    __tablename__ = "trip_day_outfits"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    trip_id: Mapped[str] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    day_number: Mapped[int] = mapped_column(Integer, default=1)
+    day_label: Mapped[str] = mapped_column(String(60), default="Dia 1")
+    shift: Mapped[str] = mapped_column(String(24), default="dia")
+    occasion: Mapped[str] = mapped_column(String(80), default="Passeio")
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    garment_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+    trip: Mapped[Trip] = relationship(back_populates="day_outfits")

@@ -3,6 +3,7 @@ import type {
   FinishingTouch,
   Garment,
   GarmentCategory,
+  LuggageType,
   Outfit,
   Season,
   SegmentType,
@@ -108,9 +109,38 @@ interface RawTrip {
   destination: string;
   start_date: string;
   end_date: string;
+  luggage_type?: string;
   climate_note: string;
+  min_temp_c?: number | null;
+  max_temp_c?: number | null;
+  rain_chance_pct?: number | null;
+  weather_source?: string;
   occasions: string[];
-  packing_list: { garment_id: string; packed: boolean; role: string }[];
+  accessories_note?: string | null;
+  trip_nail_recommendation?: {
+    color_name: string;
+    color_hex: string;
+    finish: string;
+    note: string;
+  } | null;
+  packed_items?: {
+    id: string;
+    garment_id: string;
+    role: string;
+    wear_in_transit: boolean;
+    planned_uses: number;
+    is_packed: boolean;
+  }[];
+  day_outfits?: {
+    id: string;
+    day_number: number;
+    day_label: string;
+    shift: string;
+    occasion: string;
+    title: string;
+    rationale: string;
+    garment_ids: string[];
+  }[];
   capsule_outfits_count: number;
 }
 
@@ -219,14 +249,41 @@ function mapTrip(raw: RawTrip): TripPlan {
     destination: raw.destination,
     startDate: raw.start_date,
     endDate: raw.end_date,
+    luggageType: (raw.luggage_type === 'despachada' ? 'despachada' : 'bordo_10kg') as LuggageType,
     climateNote: raw.climate_note,
+    minTempC: raw.min_temp_c ?? null,
+    maxTempC: raw.max_temp_c ?? null,
+    rainChancePct: raw.rain_chance_pct ?? null,
+    weatherSource: raw.weather_source || 'seasonal-estimate',
     occasions: raw.occasions || [],
-    capsuleOutfitsCount: raw.capsule_outfits_count ?? 0,
-    packingList: (raw.packing_list || []).map((item) => ({
+    accessoriesNote: raw.accessories_note ?? null,
+    tripNailRecommendation: raw.trip_nail_recommendation
+      ? {
+          colorName: raw.trip_nail_recommendation.color_name,
+          colorHex: raw.trip_nail_recommendation.color_hex,
+          finish: raw.trip_nail_recommendation.finish,
+          note: raw.trip_nail_recommendation.note,
+        }
+      : null,
+    packedItems: (raw.packed_items || []).map((item) => ({
+      id: item.id,
       garmentId: item.garment_id,
-      packed: item.packed,
       role: item.role,
+      wearInTransit: Boolean(item.wear_in_transit),
+      plannedUses: item.planned_uses ?? 1,
+      isPacked: Boolean(item.is_packed),
     })),
+    dayOutfits: (raw.day_outfits || []).map((o) => ({
+      id: o.id,
+      dayNumber: o.day_number,
+      dayLabel: o.day_label,
+      shift: o.shift,
+      occasion: o.occasion,
+      title: o.title,
+      rationale: o.rationale,
+      garmentIds: o.garment_ids || [],
+    })),
+    capsuleOutfitsCount: raw.capsule_outfits_count ?? 0,
   };
 }
 
@@ -479,26 +536,49 @@ export const api = {
   },
 
   async listTrips(): Promise<TripPlan[]> {
-    const rows = await request<RawTrip[]>('/trips/');
+    const rows = await request<RawTrip[]>('/trips');
     return rows.map(mapTrip);
   },
 
-  async createTripPlan(payload: {
+  async generateTripPlan(payload: {
     destination: string;
     startDate: string;
     endDate: string;
+    luggageType: LuggageType;
     occasions: string[];
   }): Promise<TripPlan> {
-    const raw = await request<RawTrip>('/trips/plan', {
+    const raw = await request<RawTrip>('/trips/generate', {
       method: 'POST',
       body: JSON.stringify({
         destination: payload.destination,
         start_date: payload.startDate,
         end_date: payload.endDate,
+        luggage_type: payload.luggageType,
         occasions: payload.occasions,
       }),
     });
     return mapTrip(raw);
+  },
+
+  async toggleTripItem(
+    tripId: string,
+    itemId: string,
+    isPacked?: boolean
+  ): Promise<{ id: string; isPacked: boolean }> {
+    const raw = await request<{ id: string; is_packed: boolean }>(
+      `/trips/${tripId}/items/${itemId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(isPacked === undefined ? {} : { is_packed: isPacked }),
+      }
+    );
+    return { id: raw.id, isPacked: Boolean(raw.is_packed) };
+  },
+
+  async deleteTrip(tripId: string): Promise<void> {
+    await request<void>(`/trips/${tripId}`, {
+      method: 'DELETE',
+    });
   },
 
   async createCheckoutSession(
