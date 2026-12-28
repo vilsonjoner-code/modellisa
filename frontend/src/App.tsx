@@ -3,6 +3,7 @@ import { AppHeader } from './components/AppHeader';
 import { AuthScreen } from './components/AuthScreen';
 import { BottomNav } from './components/BottomNav';
 import { BrandLogo } from './components/BrandLogo';
+import { InstallAppBanner } from './components/InstallAppBanner';
 import { PlansModal } from './components/PlansModal';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { useApp } from './context/AppContext';
@@ -49,6 +50,7 @@ export default function App() {
       </main>
 
       <BottomNav />
+      <InstallAppBanner />
       <QuickCaptureSheet />
       <PlansModal />
     </div>

@@ -1,6 +1,8 @@
-import { Crown, LogOut, MapPin, Palette, Ruler, Sparkles } from 'lucide-react';
+import { CheckCircle2, Crown, Download, LogOut, MapPin, Palette, Ruler, Smartphone, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import { HairProfileSection } from '../components/HairProfileSection';
 import { useApp } from '../context/AppContext';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 const SEGMENT_LABELS: Record<string, string> = {
   feminino: 'Feminino',
@@ -16,6 +18,8 @@ const PLAN_LABELS: Record<string, string> = {
 
 export function ProfilePage() {
   const { user, garments, outfits, setPlansModalOpen, updateUser, logout } = useApp();
+  const { canPromptInstall, isInstalled, isIos, promptInstall } = usePwaInstall();
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   if (!user) return null;
 
   const totalWears = garments.reduce((acc, item) => acc + item.wearCount, 0);
@@ -152,6 +156,71 @@ export function ProfilePage() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="rounded-3xl border border-espresso/10 bg-white p-6 shadow-sm">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-linen text-terracotta">
+              <Smartphone className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-[0.14em] text-terracotta">
+                Aplicativo no Celular
+              </div>
+              <h2 className="mt-0.5 font-editorial text-2xl font-semibold text-espresso">
+                {isInstalled ? 'ModeLLISA instalado' : 'Instalar ModeLLISA na tela inicial'}
+              </h2>
+              <p className="mt-1 text-xs text-espresso/65">
+                {isInstalled
+                  ? 'Você já está usando o ModeLLISA em modo aplicativo.'
+                  : 'Acesse seu guarda-roupa e looks com um toque, em tela cheia, no Android ou iPhone.'}
+              </p>
+            </div>
+          </div>
+
+          {isInstalled ? (
+            <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-linen px-4 py-2 text-xs font-semibold text-espresso sm:self-center">
+              <CheckCircle2 className="h-4 w-4 text-terracotta" />
+              <span>Instalado</span>
+            </span>
+          ) : canPromptInstall ? (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-espresso px-5 py-2.5 text-xs font-semibold text-ivory transition hover:bg-espresso/90"
+            >
+              <Download className="h-4 w-4 text-champagne" />
+              <span>Instalar aplicativo</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowInstallHelp((prev) => !prev)}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-espresso/15 bg-ivory px-5 py-2.5 text-xs font-semibold text-espresso transition hover:border-espresso"
+            >
+              <Download className="h-4 w-4 text-terracotta" />
+              <span>{showInstallHelp ? 'Ocultar instruções' : 'Como instalar'}</span>
+            </button>
+          )}
+        </div>
+
+        {!isInstalled && !canPromptInstall && showInstallHelp && (
+          <div className="mt-4 rounded-2xl bg-linen p-4 text-xs text-espresso/80">
+            {isIos ? (
+              <p>
+                No <strong>Safari</strong>, toque no ícone <strong>Compartilhar</strong> na barra inferior e escolha{' '}
+                <strong>Adicionar à Tela de Início</strong>.
+              </p>
+            ) : (
+              <p>
+                No <strong>Chrome</strong> ou navegador do celular, abra o menu (<strong>⋮</strong>) no canto superior
+                direito e toque em <strong>Instalar aplicativo</strong> ou{' '}
+                <strong>Adicionar à tela inicial</strong>.
+              </p>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
